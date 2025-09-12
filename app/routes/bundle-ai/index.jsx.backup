@@ -1,0 +1,762 @@
+import { json } from "@remix-run/node";
+import crypto from "crypto";
+import { PrismaClient } from "@prisma/client";
+import shopify from "../../shopify.server";
+
+const prisma = new PrismaClient();
+
+function buildMessage(url) {
+  // keep exact order as received
+  const rawQuery = url.search.startsWith("?") ? url.search.slice(1) : url.search;
+  return rawQuery
+    .split("&")
+    .filter((kv) => !kv.startsWith("signature="))
+    .join("&");
+}
+
+function validateProxySignature(url) {
+  const secret = process.env.SHOPIFY_API_SECRET;
+  const signature = url.searchParams.get("signature");
+  if (!signature) return false;
+  const message = buildMessage(url);
+
+  const digest = crypto
+    .createHmac("sha256", secret)
+    .update(message, "utf8")
+    .digest("hex");
+
+  if(message && signature && digest && digest.length === signature.length){
+    return true;
+  }else{
+    return false;
+  }
+}
+
+async function fetchProductDetails(request, productId) {
+  try {
+    console.log('fetchProductDetails');
+    const { admin } = await shopify.authenticate.admin(request);
+    console.log('admin');
+    if (!admin) {
+      console.log('fetchProductDetails: No admin access');
+      return getFallbackProduct(productId);
+    }
+
+    const QUERY = `
+      query getProduct($id: ID!) {
+        product(id: $id) {
+          id
+          title
+          description
+          handle
+          status
+          productType
+          vendor
+          tags
+          images(first: 5) {
+            nodes {
+              url
+              altText
+              width
+              height
+            }
+          }
+          variants(first: 10) {
+            nodes {
+              id
+              title
+              availableForSale
+              price
+              compareAtPrice
+              selectedOptions {
+                name
+                value
+              }
+            }
+          }
+          options {
+            name
+            values
+          }
+        }
+      }
+    `;
+    const result = await admin.graphql(QUERY, { variables: { id: productId } });
+   
+    if (result.errors?.length) {
+      console.error('fetchProductDetails: GraphQL errors:', result.errors);
+      return getFallbackProduct(productId);
+    }
+
+    const product = result?.data?.product;
+
+    if (!product) {
+      console.warn(`Product with ID ${productId} not found`);
+      return getFallbackProduct(productId);
+    }
+    console.log(product);
+    const images = product.images?.nodes || [];
+    const variants = product.variants?.nodes || [];
+    const primaryVariant = variants[0] || {};
+
+    return {
+      id: product.id,
+      title: product.title,
+      price: primaryVariant.price || "0.00",
+      primaryImage: images[0]?.url || "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png",
+      handle: product.handle,
+      status: product.status
+    };
+  } catch (error) {
+    console.error('Error fetching product details:', error);
+    return getFallbackProduct(productId);
+  }
+}
+
+function getFallbackProduct(productId) {
+  return {
+    id: productId,
+    title: `Product ${productId}`,
+    price: "29.99",
+    primaryImage: "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png",
+    handle: `product-${productId}`,
+    status: "ACTIVE"
+  };
+}
+
+function formatPrice(price) {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+  }).format(price || 0);
+}
+
+function calculateDiscountedPrice(originalPrice, quantity, discount, discountType) {
+  let discountedPrice = originalPrice;
+  
+  if (discountType === "fixed") {
+    discountedPrice = Math.max(0, originalPrice - parseFloat(discount || 0));
+  } else if (discountType === "percent") {
+    discountedPrice = originalPrice * (1 - parseFloat(discount || 0) / 100);
+  }
+  
+  return discountedPrice * parseInt(quantity || 1);
+}
+
+async function generateBreakCollectionHTML(request, shop, breakCollection) {
+  if (!breakCollection || breakCollection.length === 0) {
+    return `
+      <div class="no-data">
+        <h2>No Break Collections Found</h2>
+        <p>Shop: ${shop}</p>
+        <p>No break collections available for this shop.</p>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="collections-container">
+      <h1 class="page-title">Break Collections - ${shop}</h1>
+      ${await Promise.all(breakCollection.map(async (collection) => {
+        const colorSettings = collection.colorSettings || {};
+        const colors = {
+          cardBg: colorSettings.cardBg || "#ffffff",
+          cardBorder: colorSettings.cardBorder || "#e1e3e5",
+          titleColor: colorSettings.titleColor || "#000000",
+          bundleLabelBg: colorSettings.bundleLabelBg || "#f0f0f0",
+          bundleLabelColor: colorSettings.bundleLabelColor || "#000000",
+          productCardBg: colorSettings.productCardBg || "#ffffff",
+          productCardBorder: colorSettings.productCardBorder || "#e1e3e5",
+          productLabelColor: colorSettings.productLabelColor || "#000000",
+          productPriceColor: colorSettings.productPriceColor || "#000000",
+          productDiscountColor: colorSettings.productDiscountColor || "#ff0000",
+          productDiscountBg: colorSettings.productDiscountBg || "#fff5f5",
+          freeShippingCardBg: colorSettings.freeShippingCardBg || "#f0f8ff",
+          freeShippingLabelColor: colorSettings.freeShippingLabelColor || "#0066cc",
+          buttonLabelColor: colorSettings.buttonLabelColor || "#ffffff",
+          buttonBgLabelColor: colorSettings.buttonBgLabelColor || "#0066cc"
+        };
+
+        return `
+          <div class="collection-item" style="background-color: ${colors.cardBg}; border: 1px solid ${colors.cardBorder};">
+            <div class="collection-header">
+              <h2 style="color: ${colors.titleColor};">${collection.title || 'Untitled Collection'}</h2>
+              <div class="collection-meta">
+                <span class="status-badge" style="background-color: ${colors.bundleLabelBg}; color: ${colors.bundleLabelColor};">${collection.status || 'Unknown'}</span>
+                <span class="created-date">Created: ${new Date(collection.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
+            
+            <div class="breaks-section">
+              <h3>Breaks (${collection.breaks?.length || 0})</h3>
+              ${await Promise.all(collection.breaks?.map(async (breakItem) => {
+                const breakColorSettings = breakItem.colorSettings || {};
+                const breakColors = {
+                  cardBg: breakColorSettings.cardBg || colors.cardBg,
+                  cardBorder: breakColorSettings.cardBorder || colors.cardBorder,
+                  titleColor: breakColorSettings.titleColor || colors.titleColor,
+                  productCardBg: breakColorSettings.productCardBg || colors.productCardBg,
+                  productCardBorder: breakColorSettings.productCardBorder || colors.productCardBorder,
+                  productLabelColor: breakColorSettings.productLabelColor || colors.productLabelColor,
+                  productPriceColor: breakColorSettings.productPriceColor || colors.productPriceColor,
+                  productDiscountColor: breakColorSettings.productDiscountColor || colors.productDiscountColor,
+                  productDiscountBg: breakColorSettings.productDiscountBg || colors.productDiscountBg,
+                  freeShippingCardBg: breakColorSettings.freeShippingCardBg || colors.freeShippingCardBg,
+                  freeShippingLabelColor: breakColorSettings.freeShippingLabelColor || colors.freeShippingLabelColor,
+                  buttonLabelColor: breakColorSettings.buttonLabelColor || colors.buttonLabelColor,
+                  buttonBgLabelColor: breakColorSettings.buttonBgLabelColor || colors.buttonBgLabelColor
+                };
+
+                return `
+                  <div class="break-item" style="background-color: ${breakColors.cardBg}; border: 1px solid ${breakColors.cardBorder};">
+                    <div class="break-header">
+                      <h4 style="color: ${breakColors.titleColor};">${breakItem.title || 'Untitled Break'}</h4>
+                      <span class="status-badge" style="background-color: ${breakColors.bundleLabelBg}; color: ${breakColors.bundleLabelColor};">${breakItem.status || 'Unknown'}</span>
+                    </div>
+                    
+                    ${breakItem.freeShippingEnabled ? `
+                      <div class="free-shipping-banner" style="background-color: ${breakColors.freeShippingCardBg}; color: ${breakColors.freeShippingLabelColor};">
+                        🚚💨 Free Shipping
+                      </div>
+                    ` : ''}
+                    
+                    <div class="products-section">
+                      <h5>Products (${breakItem.products?.length || 0})</h5>
+                      ${await Promise.all(breakItem.products?.map(async (product, index) => {
+                        // Fetch product details from Shopify
+                        const productDetails = await fetchProductDetails(request, product.productId);
+                        const productImage = productDetails.primaryImage || "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png";
+                        
+                        return `
+                          <div class="product-item" style="background-color: ${breakColors.productCardBg}; border: 1px solid ${breakColors.productCardBorder};">
+                            ${index > 0 ? `
+                              <div class="plus-icon">
+                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                  <path d="M10 4V16M4 10H16" stroke="${breakColors.productLabelColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                              </div>
+                            ` : ''}
+                            
+                            ${product.quantities && product.quantities.length > 0 ? `
+                              <div class="quantity-offer" style="background-color: ${breakColors.productDiscountBg};">
+                                <div class="offer-header">
+                                  <span style="color: ${breakColors.productLabelColor};">Buy ${product.quantities[0].quantity}, save ${product.quantities[0].discountType === 'percent' ? `${product.quantities[0].discount}%` : `$${product.quantities[0].discount}`}</span>
+                                  <span class="discount-badge" style="background-color: ${breakColors.productDiscountColor}; color: white;">${product.quantities[0].discountType === 'percent' ? `${product.quantities[0].discount}% OFF` : `$${product.quantities[0].discount} OFF`}</span>
+                                </div>
+                                
+                                <div class="product-details">
+                                  <img src="${productImage}" alt="${productDetails.title || 'Product'}" class="product-thumbnail">
+                                  <div class="product-info">
+                                    <h6 style="color: ${breakColors.productLabelColor};">${productDetails.title || 'No title'}</h6>
+                                    <div class="price-section">
+                                      <span class="original-price" style="color: ${breakColors.productPriceColor};">${formatPrice(productDetails.price)}</span>
+                                      <span class="discounted-price" style="color: ${breakColors.productDiscountColor};">${formatPrice(calculateDiscountedPrice(productDetails.price, product.quantities[0].quantity, product.quantities[0].discount, product.quantities[0].discountType))}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            ` : `
+                              <div class="product-details">
+                                <img src="${productImage}" alt="${productDetails.title || 'Product'}" class="product-thumbnail">
+                                <div class="product-info">
+                                  <h6 style="color: ${breakColors.productLabelColor};">${productDetails.title || 'No title'}</h6>
+                                  <div class="price-section">
+                                    <span class="price" style="color: ${breakColors.productPriceColor};">${formatPrice(productDetails.price)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            `}
+                          </div>
+                        `;
+                      }) || [])}
+                    </div>
+                  </div>
+                `;
+              }) || [])}
+            </div>
+          </div>
+        `;
+      }))}
+    </div>
+  `;
+}
+
+async function generateBundleCollectionHTML(request, shop, bundleCollection) {
+  if (!bundleCollection || bundleCollection.length === 0) {
+    return `
+      <div class="no-data">
+        <h2>No Bundle Collections Found</h2>
+        <p>Shop: ${shop}</p>
+        <p>No bundle collections available for this shop.</p>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="collections-container">
+      <h1 class="page-title">Bundle Collections - ${shop}</h1>
+      ${await Promise.all(bundleCollection.map(async (collection) => {
+        const colorSettings = collection.colorSettings || {};
+        const colors = {
+          cardBg: colorSettings.cardBg || "#ffffff",
+          cardBorder: colorSettings.cardBorder || "#e1e3e5",
+          titleColor: colorSettings.titleColor || "#000000",
+          subtitleColor: colorSettings.subtitleColor || "#666666",
+          bundleLabelBg: colorSettings.bundleLabelBg || "#f0f0f0",
+          bundleLabelColor: colorSettings.bundleLabelColor || "#000000",
+          productCardBg: colorSettings.productCardBg || "#ffffff",
+          productCardBorder: colorSettings.productCardBorder || "#e1e3e5",
+          productLabelColor: colorSettings.productLabelColor || "#000000",
+          productPriceColor: colorSettings.productPriceColor || "#000000",
+          productDiscountColor: colorSettings.productDiscountColor || "#ff0000",
+          productDiscountBg: colorSettings.productDiscountBg || "#fff5f5",
+          freeGiftCardBg: colorSettings.freeGiftCardBg || "#f0f8ff",
+          freeGiftLabelColor: colorSettings.freeGiftLabelColor || "#0066cc",
+          buttonLabelColor: colorSettings.buttonLabelColor || "#ffffff",
+          buttonBgLabelColor: colorSettings.buttonBgLabelColor || "#0066cc"
+        };
+
+        return `
+          <div class="collection-item" style="background-color: ${colors.cardBg}; border: 1px solid ${colors.cardBorder};">
+            <div class="collection-header">
+              <h2 style="color: ${colors.titleColor};">${collection.title || 'Untitled Collection'}</h2>
+              ${collection.subtitle ? `<p class="subtitle" style="color: ${colors.subtitleColor};">${collection.subtitle}</p>` : ''}
+              <div class="collection-meta">
+                <span class="status-badge" style="background-color: ${colors.bundleLabelBg}; color: ${colors.bundleLabelColor};">${collection.status || 'Unknown'}</span>
+                <span class="bundle-type" style="color: ${colors.productLabelColor};">Type: ${collection.bundleType || 'Unknown'}</span>
+                <span class="created-date">Created: ${new Date(collection.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
+            
+            <div class="bundles-section">
+              <h3>Bundles (${collection.bundles?.length || 0})</h3>
+              ${await Promise.all(collection.bundles?.map(async (bundle) => {
+                const bundleColorSettings = bundle.colorSettings || {};
+                const bundleColors = {
+                  cardBg: bundleColorSettings.cardBg || colors.cardBg,
+                  cardBorder: bundleColorSettings.cardBorder || colors.cardBorder,
+                  titleColor: bundleColorSettings.titleColor || colors.titleColor,
+                  productCardBg: bundleColorSettings.productCardBg || colors.productCardBg,
+                  productCardBorder: bundleColorSettings.productCardBorder || colors.productCardBorder,
+                  productLabelColor: bundleColorSettings.productLabelColor || colors.productLabelColor,
+                  productPriceColor: bundleColorSettings.productPriceColor || colors.productPriceColor,
+                  productDiscountColor: bundleColorSettings.productDiscountColor || colors.productDiscountColor,
+                  productDiscountBg: bundleColorSettings.productDiscountBg || colors.productDiscountBg,
+                  freeGiftCardBg: bundleColorSettings.freeGiftCardBg || colors.freeGiftCardBg,
+                  freeGiftLabelColor: bundleColorSettings.freeGiftLabelColor || colors.freeGiftLabelColor,
+                  buttonLabelColor: bundleColorSettings.buttonLabelColor || colors.buttonLabelColor,
+                  buttonBgLabelColor: bundleColorSettings.buttonBgLabelColor || colors.buttonBgLabelColor
+                };
+
+                return `
+                  <div class="bundle-item" style="background-color: ${bundleColors.cardBg}; border: 1px solid ${bundleColors.cardBorder};">
+                    <div class="bundle-header">
+                      <h4 style="color: ${bundleColors.titleColor};">${bundle.title || 'Untitled Bundle'}</h4>
+                      <div class="bundle-meta">
+                        <span class="status-badge" style="background-color: ${bundleColors.bundleLabelBg}; color: ${bundleColors.bundleLabelColor};">${bundle.status || 'Unknown'}</span>
+                        <span class="bundle-type" style="color: ${bundleColors.productLabelColor};">${bundle.type || 'Unknown'}</span>
+                      </div>
+                    </div>
+                    
+                    ${bundle.freeGiftEnabled ? `
+                      <div class="free-gift-banner" style="background-color: ${bundleColors.freeGiftCardBg}; color: ${bundleColors.freeGiftLabelColor};">
+                        🎁 Free Gift Included
+                      </div>
+                    ` : ''}
+                    
+                    <div class="products-section">
+                      <h5>Products (${bundle.products?.length || 0})</h5>
+                      ${await Promise.all(bundle.products?.map(async (product, index) => {
+                        // Fetch product details from Shopify
+                        const productDetails = await fetchProductDetails(request, product.productId);
+                        const productImage = productDetails.primaryImage || "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png";
+                        
+                        return `
+                          <div class="product-item" style="background-color: ${bundleColors.productCardBg}; border: 1px solid ${bundleColors.productCardBorder};">
+                            ${index > 0 ? `
+                              <div class="plus-icon">
+                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                                  <path d="M10 4V16M4 10H16" stroke="${bundleColors.productLabelColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                              </div>
+                            ` : ''}
+                            
+                            <div class="product-details">
+                              <img src="${productImage}" alt="${productDetails.title || 'Product'}" class="product-thumbnail">
+                              <div class="product-info">
+                                <h6 style="color: ${bundleColors.productLabelColor};">${productDetails.title || 'No title'}</h6>
+                                <div class="price-section">
+                                  <span class="price" style="color: ${bundleColors.productPriceColor};">${formatPrice(productDetails.price)}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        `;
+                      }) || [])}
+                    </div>
+                  </div>
+                `;
+              }) || [])}
+            </div>
+          </div>
+        `;
+      }))}
+    </div>
+  `;
+}
+
+async function generateHTML(request, shop, title, breakCollection, bundleCollection) {
+  let content = '';
+  
+  if (title === "breakCollection") {
+    content = await generateBreakCollectionHTML(request, shop, breakCollection);
+  } else if (title === "bundleCollection") {
+    content = await generateBundleCollectionHTML(request, shop, bundleCollection);
+  } else {
+    content = `
+      <div class="no-data">
+        <h2>No Data Available</h2>
+        <p>Shop: ${shop}</p>
+        <p>Title: ${title}</p>
+        <p>No collections found for the specified parameters.</p>
+      </div>
+    `;
+  }
+
+  return `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Collection Preview - ${shop}</title>
+      <style>
+        * {
+          margin: 0;
+          padding: 0;
+          box-sizing: border-box;
+        }
+        
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+          background-color: #f5f5f5;
+          color: #333;
+          line-height: 1.6;
+        }
+        
+        .collections-container {
+          max-width: 1200px;
+          margin: 0 auto;
+          padding: 20px;
+        }
+        
+        .page-title {
+          font-size: 2rem;
+          font-weight: 600;
+          color: #24292e;
+          margin-bottom: 30px;
+          text-align: center;
+        }
+        
+        .collection-item {
+          border-radius: 8px;
+          padding: 20px;
+          margin-bottom: 30px;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        
+        .collection-header {
+          margin-bottom: 20px;
+        }
+        
+        .collection-header h2 {
+          font-size: 1.5rem;
+          font-weight: 600;
+          margin-bottom: 10px;
+        }
+        
+        .subtitle {
+          font-size: 1rem;
+          margin-bottom: 10px;
+          opacity: 0.8;
+        }
+        
+        .collection-meta {
+          display: flex;
+          gap: 15px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        
+        .status-badge {
+          padding: 4px 12px;
+          border-radius: 4px;
+          font-size: 0.875rem;
+          font-weight: 500;
+        }
+        
+        .created-date, .bundle-type {
+          font-size: 0.875rem;
+          color: #666;
+        }
+        
+        .breaks-section, .bundles-section {
+          margin-top: 20px;
+        }
+        
+        .breaks-section h3, .bundles-section h3 {
+          font-size: 1.25rem;
+          font-weight: 600;
+          color: #0366d6;
+          margin-bottom: 15px;
+        }
+        
+        .break-item, .bundle-item {
+          border-radius: 6px;
+          padding: 15px;
+          margin: 15px 0;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+        
+        .break-header, .bundle-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 15px;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+        
+        .break-header h4, .bundle-header h4 {
+          font-size: 1.125rem;
+          font-weight: 600;
+          margin: 0;
+        }
+        
+        .bundle-meta {
+          display: flex;
+          gap: 10px;
+          align-items: center;
+        }
+        
+        .free-shipping-banner, .free-gift-banner {
+          padding: 8px 12px;
+          border-radius: 4px;
+          font-size: 0.875rem;
+          font-weight: 500;
+          margin-bottom: 15px;
+          text-align: center;
+        }
+        
+        .products-section h5 {
+          font-size: 1rem;
+          font-weight: 600;
+          color: #0366d6;
+          margin-bottom: 15px;
+        }
+        
+        .product-item {
+          border-radius: 4px;
+          padding: 12px;
+          margin: 10px 0;
+          position: relative;
+        }
+        
+        .plus-icon {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          width: 40px;
+          height: 40px;
+          margin: 0 auto 10px;
+          background: #f6f8fa;
+          border-radius: 50%;
+          border: 1px solid #d1d5da;
+        }
+        
+        .quantity-offer {
+          border-radius: 4px;
+          padding: 12px;
+          margin-bottom: 10px;
+        }
+        
+        .offer-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 10px;
+        }
+        
+        .discount-badge {
+          padding: 2px 8px;
+          border-radius: 3px;
+          font-size: 0.75rem;
+          font-weight: 600;
+        }
+        
+        .product-details {
+          display: flex;
+          gap: 12px;
+          align-items: flex-start;
+        }
+        
+        .product-thumbnail {
+          width: 60px;
+          height: 60px;
+          object-fit: cover;
+          border-radius: 4px;
+          border: 1px solid #e1e5e9;
+        }
+        
+        .product-info {
+          flex: 1;
+        }
+        
+        .product-info h6 {
+          font-size: 0.875rem;
+          font-weight: 500;
+          margin-bottom: 5px;
+          line-height: 1.4;
+        }
+        
+        .price-section {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+        }
+        
+        .price, .original-price {
+          font-size: 0.875rem;
+          font-weight: 600;
+        }
+        
+        .discounted-price {
+          font-size: 0.875rem;
+          font-weight: 600;
+        }
+        
+        .original-price {
+          text-decoration: line-through;
+          opacity: 0.7;
+        }
+        
+        .no-data {
+          text-align: center;
+          padding: 60px 20px;
+          color: #586069;
+        }
+        
+        .no-data h2 {
+          font-size: 1.5rem;
+          margin-bottom: 15px;
+        }
+        
+        @media (max-width: 768px) {
+          .collections-container {
+            padding: 15px;
+          }
+          
+          .page-title {
+            font-size: 1.5rem;
+          }
+          
+          .collection-meta {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+          }
+          
+          .break-header, .bundle-header {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+          
+          .product-details {
+            flex-direction: column;
+            gap: 8px;
+          }
+          
+          .product-thumbnail {
+            width: 80px;
+            height: 80px;
+          }
+        }
+      </style>
+    </head>
+    <body>
+      ${content}
+    </body>
+    </html>
+  `;
+}
+
+export async function loader({ request }) {
+  
+  const url = new URL(request.url);
+  const shop = url.searchParams.get("shop");
+  const title = url.searchParams.get("title");
+  
+  if (validateProxySignature(url) == false) {
+    return new Response("Invalid signature", { 
+      status: 403,
+      headers: { "Content-Type": "text/html" }
+    });
+  }
+  
+  let breakCollection = null;
+  let bundleCollection = null;
+
+  // Only fetch break collection data if title parameter is "breakCollection"
+  if (title === "breakCollection") {
+    try {
+      breakCollection = await prisma.breakCollection.findMany({
+        where: {
+          shop: shop,
+        },
+        include: {
+          breaks: {
+            include: {
+              products: {
+                include: {
+                  quantities: true
+                }
+              }
+            }
+          }
+        }
+      });
+    } catch (error) {
+      console.error('Error fetching break collection:', error);
+      breakCollection = null;
+    }
+  }
+
+  // Only fetch bundle collection data if title parameter is "bundleCollection"
+  if (title === "bundleCollection") {
+    try {
+      bundleCollection = await prisma.bundleCollection.findMany({
+        where: {
+          shop: shop,
+        },
+        include: {
+          bundles: {
+            include: {
+              products: true
+            }
+          }
+        }
+      });
+    } catch (error) {
+      console.error('Error fetching bundle collection:', error);
+      bundleCollection = null;
+    }
+  }
+ 
+  const html = await generateHTML(request, shop, title, breakCollection, bundleCollection);
+  
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html",
+    },
+  });
+}

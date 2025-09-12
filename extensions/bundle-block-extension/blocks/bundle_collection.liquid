@@ -1,0 +1,97 @@
+<div id="bundle-collection-root">
+  <!-- Skeleton structure (React JSX જેવી) -->
+  <div class="bundle-card">
+    <h2 data-slot="title">Loading title…</h2>
+    <p data-slot="subtitle">Loading subtitle…</p>
+    <div data-slot="products" class="bundle-products"></div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('bundle-collection-root');
+  if (!root) return;
+
+  const url = "/apps/bundle-ai?title={{ section.settings.title }}";
+  loadData(url, root);
+});
+
+// ✅ "state update" simulation
+function renderState(root, bundle, collection) {
+  root.querySelector('[data-slot="title"]').textContent = bundle.title;
+  root.querySelector('[data-slot="subtitle"]').textContent = bundle.subtitle;
+
+  const productsSlot = root.querySelector('[data-slot="products"]');
+  productsSlot.innerHTML = ""; // clear old
+  collection.selectedItems.forEach(product => {
+    productsSlot.appendChild(renderProduct(product, bundle));
+  });
+}
+
+async function loadData(url, root) {
+  try {
+    const res = await fetch(url);
+    const { data } = await res.json();
+
+    if (!data?.length) {
+      root.innerHTML = "<p>No bundles found</p>";
+      return;
+    }
+
+    const collection = data[0];
+    const bundle = collection.bundles[0];
+    renderState(root, bundle, collection); // ✅ like React setState
+  } catch (err) {
+    console.error("Load failed:", err);
+    root.innerHTML = "<p style='color:red;'>Failed to load bundle collection.</p>";
+  }
+}
+
+// ✅ Product card component
+function renderProduct(product, bundle) {
+  const variant = product.variants[0];
+  const div = document.createElement('div');
+  div.className = "bundle-product";
+
+  div.innerHTML = `
+    <img src="${product.images[0]?.originalSrc}" alt="${product.title}" />
+    <h3>${product.title}</h3>
+    <p style="color:${bundle.colorSettings.productPriceColor};">$${variant.price}</p>
+  `;
+
+  const btn = document.createElement('button');
+  btn.textContent = "Add to Cart";
+  btn.addEventListener('click', () => addToCart(variant.id));
+
+  div.appendChild(btn);
+  return div;
+}
+
+// ✅ Shopify AJAX Add to cart
+async function addToCart(variantId) {
+  await fetch("/cart/add.js", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items: [{ id: variantId, quantity: 1 }] })
+  });
+  alert("Added to cart!");
+}
+</script>
+
+
+
+{% schema %}
+{
+  "name": "Bundle Collection Preview",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "Title parameter",
+      "default": "bundleCollection",
+      "info": "Sent to the proxy as title."
+    }
+  ]
+}
+{% endschema %} 

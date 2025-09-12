@@ -1,0 +1,39 @@
+<div id="proxy-block" data-proxy-path="{{ block.settings.path }}">
+    <p>Loading data…</p>
+  </div>
+  
+  <script>
+    document.addEventListener('DOMContentLoaded', async function() {
+      try {
+
+        const container = document.querySelector('#proxy-block');
+        const path = container.dataset.proxyPath || 'products';
+  
+        // Call your app proxy (Shopify adds shop/timestamp/signature automatically)
+        const res = await fetch(`/apps/bundle-ai/`);
+        const data = await res.json();
+        console.log(data);
+        debugger;
+        // Render data
+        container.innerHTML = (data?.data?.products?.edges || [])
+          .map(e => `<p>${e.node.title}</p>`)
+          .join("");
+      } catch (err) {
+        console.error("Proxy block error:", err);
+      }
+    });
+  </script>
+{% schema %}
+{
+    "name": "Proxy Block",
+    "target": "section",
+    "settings": [
+      {
+        "type": "text",
+        "id": "path",
+        "label": "API Path",
+        "default": "products"
+      }
+    ]
+  }
+{% endschema %}

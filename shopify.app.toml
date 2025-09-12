@@ -1,0 +1,40 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "45c279d7baf2ef363ac45e6226d3843e"
+name = "Bundles Curator AI"
+application_url = "https://position-continue-opinion-widescreen.trycloudflare.com"
+embedded = true
+handle = "bundles-curato-ai"
+
+[build]
+automatically_update_urls_on_dev = true
+
+[webhooks]
+api_version = "2025-04"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/scopes_update" ]
+  uri = "/webhooks/app/scopes_update"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/uninstalled" ]
+  uri = "/webhooks/app/uninstalled"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "write_products"
+
+[app_proxy]
+url = "https://position-continue-opinion-widescreen.trycloudflare.com/bundle-ai"
+subpath = "bundle-ai"
+prefix = "apps"
+
+[auth]
+redirect_urls = [
+  "https://position-continue-opinion-widescreen.trycloudflare.com/auth/callback",
+  "https://position-continue-opinion-widescreen.trycloudflare.com/auth/shopify/callback",
+  "https://position-continue-opinion-widescreen.trycloudflare.com/api/auth/callback"
+]
+
+[pos]
+embedded = false

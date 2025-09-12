@@ -1,0 +1,40 @@
+<div id="curato-bundle-collection" data-proxy="/apps/bundle-ai?&title=bundleCollection">
+  <div style="padding:12px;color:#666;font-size:14px;">Loading bundle collection…</div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function(){
+    try{
+      var el = document.getElementById('curato-bundle-collection');
+      if(!el) return;
+      var url = el.getAttribute('data-proxy');
+      if(!url){
+        el.innerHTML = '<div style="color:#c00">Missing proxy URL</div>';
+        return;
+      }
+      fetch(url, { credentials: 'same-origin' })
+        .then(function(r){ return r.text(); })
+        .then(function(html){ el.innerHTML = html; })
+        .catch(function(err){
+          console.error('Bundle collection block error:', err);
+          el.innerHTML = '<div style="color:#c00">Failed to load bundle collection</div>';
+        });
+    }catch(e){ console.error(e); }
+  });
+</script>
+
+{% schema %}
+{
+  "name": "Bundle Collection Preview",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "Title parameter",
+      "default": "bundleCollection",
+      "info": "Sent to the proxy as title."
+    }
+  ]
+}
+{% endschema %} 

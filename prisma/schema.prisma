@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:dev.sqlite"
+}
+
+model Session {
+  id            String    @id
+  shop          String
+  state         String
+  isOnline      Boolean   @default(false)
+  scope         String?
+  expires       DateTime?
+  accessToken   String
+  userId        BigInt?
+  firstName     String?
+  lastName      String?
+  email         String?
+  accountOwner  Boolean   @default(false)
+  locale        String?
+  collaborator  Boolean?  @default(false)
+  emailVerified Boolean?  @default(false)
+}
+
+model AIBundleSettings {
+  id         Int      @id @default(autoincrement())
+  shop       String   @unique
+  strategies String
+  maxBundles Int?
+  discount2  Int
+  discount3  Int
+  discount4  Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Bundle {
+  id               Int             @id @default(autoincrement())
+  shop             String
+  title            String
+  subtitle         String?
+  status           String          @default("Active")
+  startDate        DateTime?
+  endDate          DateTime?
+  bundleType       String
+  labelOption      String?
+  customLabel      String?
+  freeShipping     Boolean         @default(false)
+  freeGiftEnabled  Boolean         @default(false)
+  freeGiftId       String?
+  subscribeEnabled Boolean         @default(false)
+  percentSavings   Float?
+  placement        String?
+  selectedItems    Json?
+  maxBundles       Int?
+  discount2        Float?
+  discount3        Float?
+  discount4        Float?
+  aiStrategies     String?
+  colorSettings    Json?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  products         BundleProduct[]
+  bundleCollectionID Int?
+  bundleCollection BundleCollection? @relation(fields: [bundleCollectionID], references: [id], onDelete: Cascade)
+}
+
+model BundleProduct {
+  id           Int    @id @default(autoincrement())
+  bundleId     Int
+  shopifyId    String
+  name         String
+  discount     Float
+  discountType String
+  bundle       Bundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+}
+
+model BundleStatic {
+  id             Int       @id @default(autoincrement())
+  title          String    @unique
+  subtitle       String?
+  status         String    @default("Active")
+  bundleType     String    @default("static")
+  startDate      DateTime?
+  endDate        DateTime?
+  percentSavings Float?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("bundle_static")
+}
+
+model Break {
+  id                Int              @id @default(autoincrement())
+  shop              String
+  title             String
+  status            String           @default("Active")
+  startDate         DateTime?
+  endDate           DateTime?
+  labelOption       String?
+  customLabel       String?
+  freeShipping      Boolean          @default(false)
+  subscribeEnabled  Boolean          @default(false)
+  percentSavings    Float?
+  colorSettings     Json?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  breakCollectionId Int?
+  breakCollection   BreakCollection? @relation(fields: [breakCollectionId], references: [id], onDelete: Cascade)
+  products          BreakProduct[]
+}
+
+model BreakProduct {
+  id         Int                    @id @default(autoincrement())
+  breakId    Int
+  shopifyId  String
+  name       String
+  break      Break                  @relation(fields: [breakId], references: [id], onDelete: Cascade)
+  quantities BreakProductQuantity[]
+}
+
+model BreakProductQuantity {
+  id             Int          @id @default(autoincrement())
+  breakProductId Int
+  quantity       Int
+  discount       Float
+  discountType   String
+  breakProduct   BreakProduct @relation(fields: [breakProductId], references: [id], onDelete: Cascade)
+}
+
+model BreakCollection {
+  id            Int      @id @default(autoincrement())
+  shop          String
+  title         String
+  name          String?
+  headerText    String?
+  placement     String   @default("selectedProducts")
+  selectedItems Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  breaks        Break[]
+}
+
+model BundleCollection {
+  id            Int      @id @default(autoincrement())
+  shop          String
+  title         String
+  name          String?
+  headerText    String?
+  placement     String   @default("selectedProducts")
+  selectedItems Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  bundles       Bundle[] 
+}
+
