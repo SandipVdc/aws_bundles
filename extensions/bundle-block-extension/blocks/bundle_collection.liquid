@@ -1,97 +1,153 @@
-<div id="bundle-collection-root">
-  <!-- Skeleton structure (React JSX જેવી) -->
-  <div class="bundle-card">
-    <h2 data-slot="title">Loading title…</h2>
-    <p data-slot="subtitle">Loading subtitle…</p>
-    <div data-slot="products" class="bundle-products"></div>
+{% comment %}
+  Bundle Collection Block
+  
+  This block displays bundle collections only on selected product pages.
+  It automatically detects the current product and only shows bundles if:
+  1. The product is in the bundle collection's selectedItems
+  2. The product is in the bundle's products array (for static bundles)
+{% endcomment %}
+
+{% comment %} Get current product ID {% endcomment %}
+{% assign current_product_id = product.id %}
+{% assign normalized_product_id = current_product_id | split: '/' | last %}
+{% assign iframe_uid = block.id | replace: '/', '-' | replace: ':', '-' | replace: '.', '-' %}
+{% assign block_enabled = block.settings.enable_block %}
+
+{% comment %} Build proxy URL with product ID {% endcomment %}
+{% assign proxy_url = '/apps/bundle-ai?title=bundleCollection&product_id=' | append: current_product_id %}
+
+{% comment %} Only render if we're on a product page {% endcomment %}
+{% if block_enabled and product %}
+  <div
+    class="app-proxy-section"
+    {{ block.shopify_attributes }}
+    data-bundle-instance="{{ iframe_uid }}"
+    data-product-id="{{ current_product_id }}"
+    data-normalized-product-id="{{ normalized_product_id }}"
+    style="display:none;"
+  >
+    {% if request.design_mode %}
+      <div class="bundle-block-editor-hint" style="padding:8px 12px;margin-bottom:8px;background:#f1f2f3;border-radius:6px;font-size:12px;color:#444;">
+        Bundle Collection — theme editor preview (height auto-adjusts on the live storefront)
+      </div>
+    {% endif %}
+    <iframe
+      src="{{ proxy_url }}"
+      class="bundle-collection-iframe"
+      style="width:100%;min-height:{% if request.design_mode %}420px{% else %}280px{% endif %};border:none;display:block;overflow:hidden;"
+      scrolling="no"
+      data-bundle-block="true"
+      loading="{% if request.design_mode %}eager{% else %}lazy{% endif %}"
+      id="bundle-collection-iframe-{{ iframe_uid }}"
+    >
+    </iframe>
   </div>
-</div>
 
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-  const root = document.getElementById('bundle-collection-root');
-  if (!root) return;
-
-  const url = "/apps/bundle-ai?title={{ section.settings.title }}";
-  loadData(url, root);
-});
-
-// ✅ "state update" simulation
-function renderState(root, bundle, collection) {
-  root.querySelector('[data-slot="title"]').textContent = bundle.title;
-  root.querySelector('[data-slot="subtitle"]').textContent = bundle.subtitle;
-
-  const productsSlot = root.querySelector('[data-slot="products"]');
-  productsSlot.innerHTML = ""; // clear old
-  collection.selectedItems.forEach(product => {
-    productsSlot.appendChild(renderProduct(product, bundle));
-  });
-}
-
-async function loadData(url, root) {
-  try {
-    const res = await fetch(url);
-    const { data } = await res.json();
-
-    if (!data?.length) {
-      root.innerHTML = "<p>No bundles found</p>";
-      return;
+  <style>
+    .app-proxy-section .bundle-collection-iframe {
+      display: block;
+      width: 100%;
+      border: none;
+      overflow: hidden;
     }
 
-    const collection = data[0];
-    const bundle = collection.bundles[0];
-    renderState(root, bundle, collection); // ✅ like React setState
-  } catch (err) {
-    console.error("Load failed:", err);
-    root.innerHTML = "<p style='color:red;'>Failed to load bundle collection.</p>";
-  }
-}
+    .app-proxy-section.hidden {
+      display: none;
+    }
+  </style>
 
-// ✅ Product card component
-function renderProduct(product, bundle) {
-  const variant = product.variants[0];
-  const div = document.createElement('div');
-  div.className = "bundle-product";
+  <script>
+    (function() {
+      var proxySection = document.querySelector('[data-bundle-instance="{{ iframe_uid }}"]');
+      if (!proxySection) return;
 
-  div.innerHTML = `
-    <img src="${product.images[0]?.originalSrc}" alt="${product.title}" />
-    <h3>${product.title}</h3>
-    <p style="color:${bundle.colorSettings.productPriceColor};">$${variant.price}</p>
-  `;
+      var iframe = proxySection.querySelector('.bundle-collection-iframe');
+      if (!iframe) return;
 
-  const btn = document.createElement('button');
-  btn.textContent = "Add to Cart";
-  btn.addEventListener('click', () => addToCart(variant.id));
+      function isEmbedEnabled() {
+        return window.__CURATO_APP_EMBED_ENABLED === true ||
+          document.documentElement.getAttribute("data-curato-embed-enabled") === "true";
+      }
 
-  div.appendChild(btn);
-  return div;
-}
+      function applyEmbedVisibility() {
+        if (!isEmbedEnabled()) {
+          proxySection.style.display = "none";
+          return false;
+        }
 
-// ✅ Shopify AJAX Add to cart
-async function addToCart(variantId) {
-  await fetch("/cart/add.js", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items: [{ id: variantId, quantity: 1 }] })
-  });
-  alert("Added to cart!");
-}
-</script>
+        if (!proxySection.classList.contains("hidden")) {
+          proxySection.style.display = "block";
+        }
+        return true;
+      }
 
+      var currentProductId = proxySection.getAttribute('data-product-id');
+      var normalizedProductId = proxySection.getAttribute('data-normalized-product-id');
 
+      applyEmbedVisibility();
+      document.addEventListener("curato:embed:enabled", applyEmbedVisibility);
+
+      iframe.addEventListener('load', function() {
+        try {
+          var innerHeight = iframe.contentWindow.document.body.scrollHeight;
+          iframe.style.height = innerHeight + 'px';
+        } catch (e) {
+          iframe.style.height = '850px';
+        }
+      });
+
+      window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'bundle-collection-filter') {
+          if (!event.data.shouldShow) {
+            proxySection.classList.add('hidden');
+            proxySection.style.display = 'none';
+          }
+        }
+        if (event.data && event.data.type === 'iframe-height') {
+          iframe.style.height = event.data.height + 'px';
+        }
+      });
+
+      if (!currentProductId || !normalizedProductId) {
+        proxySection.classList.add('hidden');
+        proxySection.style.display = 'none';
+      }
+    })();
+  </script>
+{% else %}
+  {% if request.design_mode and block_enabled %}
+    <div
+      {{ block.shopify_attributes }}
+      style="padding: 1rem; background: #f5f5f5; border: 1px dashed #ccc; margin: 1rem 0;"
+    >
+      <p style="margin: 0; color: #666; font-size: 12px;">
+        Bundle Collection Block: This block only works on product pages.
+      </p>
+    </div>
+  {% endif %}
+{% endif %}
 
 {% schema %}
 {
-  "name": "Bundle Collection Preview",
+  "name": "Bundle Collection",
   "target": "section",
   "settings": [
+    {
+      "type": "checkbox",
+      "id": "enable_block",
+      "label": "Enable block",
+      "default": true
+    },
     {
       "type": "text",
       "id": "title",
       "label": "Title parameter",
       "default": "bundleCollection",
-      "info": "Sent to the proxy as title."
+      "info": "Sent to the proxy as title. Leave as default."
     }
-  ]
+  ],
+  "enabled_on": {
+    "templates": ["product"]
+  }
 }
-{% endschema %} 
+{% endschema %}

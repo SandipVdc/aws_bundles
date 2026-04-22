@@ -63,7 +63,7 @@ const ICON_URLS = {
 
 
 export default function BundleForm({ isEdit = false, initialTitle = "" }) {
-  const { title } = useParams(); // 🟢 useParams() safely here
+  const { title } = useParams(); 
   const [formTitle, setFormTitle] = useState(initialTitle || title || "");
   const [name, setName] = useState("");
   const [headerText, setHeaderText] = useState("");
@@ -292,6 +292,7 @@ export default function BundleForm({ isEdit = false, initialTitle = "" }) {
                               onChange={(selected) =>
                                 selectSuggestion(index, selected[0])
                               }
+                              
                               selected={[]}
                             />
                           </Popover>
@@ -493,9 +494,13 @@ export default function BundleForm({ isEdit = false, initialTitle = "" }) {
             <Button variant="primary" size="medium" onClick={handleUpdate}>
               Update
             </Button>
+            
           </Box>
+
         </Layout.Section>
+
       </Layout>
+
     </Page>
   );
 }

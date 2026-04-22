@@ -12,7 +12,8 @@ export function SubscriptionConfig({
   enabled, 
   setEnabled, 
   percentSavings, 
-  setPercentSavings 
+  setPercentSavings,
+  error 
 }) {
   const subscriptionOptions = [
     { label: 'Disabled', value: 'disable' },
@@ -46,6 +47,7 @@ export function SubscriptionConfig({
               min="0"
               max="50"
               helpText="Additional discount for customers who subscribe"
+              error={error}
             />
           )}
         </FormLayout>

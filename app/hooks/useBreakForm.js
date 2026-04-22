@@ -12,6 +12,9 @@ export function useBreakForm(existingBreak, allProducts) {
   const [labelOption, setLabelOption] = useState("most");
   const [customLabel, setCustomLabel] = useState("");
 
+  const [selectedVariantOptions, setSelectedVariantOptions] = useState(null);
+  const [imageUrls, setImageUrls] = useState([]);
+
   // Break products
   const [products, setProducts] = useState([
     {
@@ -143,6 +146,14 @@ export function useBreakForm(existingBreak, allProducts) {
         
         setProducts(loadedProducts);
       }
+      if (existingBreak.selectedVariantOptions != null && typeof existingBreak.selectedVariantOptions === 'object') {
+        setSelectedVariantOptions(existingBreak.selectedVariantOptions);
+      }
+      if (existingBreak.imageUrls && Array.isArray(existingBreak.imageUrls)) {
+        setImageUrls(existingBreak.imageUrls);
+      } else {
+        setImageUrls([]);
+      }
     }
   }, [existingBreak, allProducts]);
 
@@ -158,6 +169,8 @@ export function useBreakForm(existingBreak, allProducts) {
     labelOption, setLabelOption,
     customLabel, setCustomLabel,
     products, setProducts,
+    selectedVariantOptions, setSelectedVariantOptions,
+    imageUrls, setImageUrls,
     // Color state - only colors needed for breaks
     cardBg, setCardBg,
     cardBorder, setCardBorder,

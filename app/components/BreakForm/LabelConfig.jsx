@@ -12,7 +12,8 @@ export function LabelConfig({
   labelOption, 
   setLabelOption, 
   customLabel, 
-  setCustomLabel 
+  setCustomLabel,
+  error 
 }) {
   const labelOptions = [
     { label: 'None', value: 'bundle' },
@@ -45,6 +46,7 @@ export function LabelConfig({
               placeholder="Enter custom label text"
               helpText="This custom text will be displayed as the bundle label"
               maxLength={20}
+              error={error}
             />
           )}
         </FormLayout>

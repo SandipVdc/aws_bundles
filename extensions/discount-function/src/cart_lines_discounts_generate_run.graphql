@@ -1,0 +1,64 @@
+query CartInput {
+  cart {
+    lines {
+      id
+      quantity
+      cost {
+        subtotalAmount {
+          amount
+        }
+      }
+      bundleId: attribute(key: "_bundle_id") {
+        key
+        value
+      }
+      bundleBaseId: attribute(key: "_bundle_base_id") {
+        key
+        value
+      }
+      bundleRole: attribute(key: "_bundle_role") {
+        key
+        value
+      }
+      bundleType: attribute(key: "_bundle_type") {
+        key
+        value
+      }
+      bundleDiscount2: attribute(key: "_bundle_discount_2") {
+        key
+        value
+      }
+      bundleDiscount3: attribute(key: "_bundle_discount_3") {
+        key
+        value
+      }
+      bundleDiscount4: attribute(key: "_bundle_discount_4") {
+        key
+        value
+      }
+      bundleDiscount2Type: attribute(key: "_bundle_discount_2_type") {
+        key
+        value
+      }
+      bundleDiscount3Type: attribute(key: "_bundle_discount_3_type") {
+        key
+        value
+      }
+      bundleDiscount4Type: attribute(key: "_bundle_discount_4_type") {
+        key
+        value
+      }
+      merchandise {
+        ... on ProductVariant {
+          id
+          product {
+            id
+          }
+        }
+      }
+    }
+  }
+  discount {
+    discountClasses
+  }
+}

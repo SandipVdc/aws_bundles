@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback } from "react";
-import { useNavigate } from "@remix-run/react";
-import { TitleBar, useAppBridge } from "@shopify/app-bridge-react";
+import { useState, useEffect } from "react";
+import { useNavigate, useLoaderData, useSubmit, useRevalidator, useActionData, useNavigation } from "@remix-run/react";
+import { json } from "@remix-run/node";
 import {
   Page,
   Layout,
@@ -18,10 +18,11 @@ import {
   DataTable,
   InlineGrid,
   Modal,
-  IndexTable,
-  useIndexResourceState,
-  Thumbnail
 } from "@shopify/polaris";
+import prisma from "../db.server.js";
+import shopify from "../shopify.server";
+import { computeRevenueByBundleAndBreakIdsThisUtcMonth } from "../utils/orderMetrics.server.js";
+import { deleteShopifyAutomaticDiscountsForBundle, deleteShopifyProduct, deleteBundleDiscount } from "../utils/discountUtils";
 
 const ICON_URLS = {
   plus: "/icons/plus.png",
@@ -34,54 +35,438 @@ const ICON_URLS = {
   break: "/icons/break.png",
 };
 
+// Loader function to fetch collections from database
+export async function loader({ request }) {
+  
+  try {
+    const { admin, session } = await shopify.authenticate.admin(request);
+    const shop = session?.shop;
+    if (!shop) {
+      return json({ collections: [] }, { status: 401 });
+    }
+
+    // Get shop currency for formatting (same as analytics page)
+    let shopCurrency = 'USD';
+    try {
+      const shopResponse = await admin.graphql(`
+        query {
+          shop {
+            currencyCode
+          }
+        }
+      `);
+      const shopData = await shopResponse.json();
+      shopCurrency = shopData?.data?.shop?.currencyCode || 'USD';
+    } catch (error) {
+      console.error('Error fetching shop currency:', error);
+    }
+
+    // Fetch bundle collections
+    const bundleCollections = await prisma.bundleCollection.findMany({
+      where: { shop },
+      include: {
+        bundles: {
+          select: {
+            id: true,
+            status: true,
+            startDate: true,
+            endDate: true,
+            shopifyBundleProductId: true,
+            bundleType: true,
+            bundleAiProduct: true,
+            products: { select: { shopifyId: true } },
+          }
+        }
+      },
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+
+    // Fetch break collections
+    const breakCollections = await prisma.breakCollection.findMany({
+      where: { shop },
+      include: {
+        breaks: {
+          select: {
+            id: true,
+            status: true,
+            startDate: true,
+            endDate: true,
+            shopifyBreakProductId: true,
+            products: { select: { shopifyId: true } },
+          }
+        }
+      },
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+
+    const formatMoney = (value) => {
+      const v = typeof value === 'number' && !Number.isNaN(value) ? value : 0;
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: shopCurrency || 'USD',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(v);
+    };
+
+    // "Add. rev. / Conv. this month" — same attribution as Analytics (UTC month).
+    // Conv. = distinct orders with ≥1 attributed line (completed purchase).
+    let revenueByBundleId = {};
+    let revenueByBreakId = {};
+    let conversionsByBundleCollectionId = {};
+    let conversionsByBreakCollectionId = {};
+    try {
+      const monthRev = await computeRevenueByBundleAndBreakIdsThisUtcMonth(
+        admin,
+        bundleCollections,
+        breakCollections,
+      );
+      revenueByBundleId = monthRev.revenueByBundleId || {};
+      revenueByBreakId = monthRev.revenueByBreakId || {};
+      conversionsByBundleCollectionId =
+        monthRev.conversionsByBundleCollectionId || {};
+      conversionsByBreakCollectionId =
+        monthRev.conversionsByBreakCollectionId || {};
+    } catch (error) {
+      console.error('Error calculating monthly revenue for table:', error);
+    }
+
+    // Helper: get placement label based on placement value
+    const getPlacementText = (placement, selectedItems) => {
+      const count = Array.isArray(selectedItems) ? selectedItems.length : 0;
+      switch (placement) {
+        case 'selectedProducts':
+          return `Selected products (${count})`;
+        case 'selectedCollections':
+          return `Selected collections (${count})`;
+        case 'allProducts':
+          return 'All products';
+        case 'allButSelected':
+          return `All but selected (${count})`;
+        case 'cart':
+          return 'Cart';
+        default:
+          return placement || 'All products';
+      }
+    };
+
+    // Helper: get status label from collection's items (bundles or breaks) - status by collection type
+    const getStatusFromItems = (items) => {
+      if (!items || items.length === 0) return 'Inactive';
+      const normalized = (s) => String(s || '').trim().toLowerCase();
+      const has = (val) => items.some((b) => normalized(b.status) === val);
+      if (has('active')) return 'Active';
+      if (has('scheduled')) return 'Scheduled';
+      if (has('draft')) return 'Draft';
+      if (has('archived')) return 'Archived';
+      return 'Inactive';
+    };
+
+    // Transform data for display
+    const allCollections = [
+      ...bundleCollections.map(bc => {
+        const revenue = (bc.bundles || []).reduce((sum, b) => {
+          const id = b?.id;
+          const amt = id != null ? (revenueByBundleId[id] ?? revenueByBundleId[String(id)]) : 0;
+          return sum + (typeof amt === 'number' ? amt : 0);
+        }, 0);
+
+        const placementText = getPlacementText(bc.placement, bc.selectedItems);
+        const statusText = getStatusFromItems(bc.bundles);
+        return {
+          id: bc.id,
+          title: bc.title,
+          type: 'Bundle',
+          placement: placementText,
+          status: statusText,
+          conv:
+            conversionsByBundleCollectionId[bc.id] ??
+            conversionsByBundleCollectionId[String(bc.id)] ??
+            0,
+          revenue: formatMoney(revenue),
+          collectionType: 'bundle',
+          bundles: bc.bundles || [], // Include bundles array for filtering
+        };
+      }),
+      ...breakCollections.map(bc => {
+        const revenue = (bc.breaks || []).reduce((sum, b) => {
+          const id = b?.id;
+          const amt = id != null ? (revenueByBreakId[id] ?? revenueByBreakId[String(id)]) : 0;
+          return sum + (typeof amt === 'number' ? amt : 0);
+        }, 0);
+
+        const placementText = getPlacementText(bc.placement, bc.selectedItems);
+        const statusText = getStatusFromItems(bc.breaks);
+        return {
+          id: bc.id,
+          title: bc.title,
+          type: 'Break',
+          placement: placementText,
+          status: statusText,
+          conv:
+            conversionsByBreakCollectionId[bc.id] ??
+            conversionsByBreakCollectionId[String(bc.id)] ??
+            0,
+          revenue: formatMoney(revenue),
+          collectionType: 'break',
+          breaks: bc.breaks || [], // Include breaks array for filtering
+        };
+      })
+    ];
+
+    return json({ collections: allCollections });
+  } catch (error) {
+    console.error('Error loading collections:', error);
+    return json({ collections: [] });
+  }
+}
+
+// Action function to handle delete (POST with intent=delete so body is always received)
+export async function action({ request }) {
+  try {
+    const { admin, session } = await shopify.authenticate.admin(request);
+    const formData = await request.formData();
+    const intent = formData.get("intent");
+    const collectionId = formData.get("collectionId");
+    const collectionType = formData.get("collectionType");
+    const shop = session?.shop;
+    if (!shop) {
+      return json({ success: false, message: "Shop not found" }, { status: 401 });
+    }
+
+    if (intent !== "delete") {
+      return json({ success: false, message: "Invalid action" }, { status: 400 });
+    }
+
+    if (!collectionId || !collectionType) {
+      return json({
+        success: false,
+        message: "Missing collectionId or collectionType",
+      }, { status: 400 });
+    }
+
+    const id = parseInt(collectionId, 10);
+    if (Number.isNaN(id)) {
+      return json({
+        success: false,
+        message: "Invalid collection ID",
+      }, { status: 400 });
+    }
+
+    if (collectionType === "bundle") {
+      const bundles = await prisma.bundle.findMany({
+        where: { bundleCollectionID: id },
+        select: { id: true, shopifyBundleProductId: true },
+      });
+      for (const b of bundles) {
+        try {
+          await deleteShopifyAutomaticDiscountsForBundle(admin, b.id, b?.title || null, "Bundle");
+          await deleteShopifyAutomaticDiscountsForBundle(admin, b.id, b?.title || null, "BundleAI");
+          if (b.shopifyBundleProductId) {
+            await deleteShopifyProduct(admin, b.shopifyBundleProductId);
+          }
+          await deleteBundleDiscount(b.id);
+        } catch (e) {
+          console.warn('Cleanup for bundle', b.id, e?.message);
+        }
+      }
+      await prisma.bundleCollection.delete({
+        where: {
+          id,
+          shop,
+        },
+      });
+    } else if (collectionType === "break") {
+      const breaks = await prisma.break.findMany({
+        where: { breakCollectionId: id },
+        select: { id: true, shopifyBreakProductId: true },
+      });
+      for (const br of breaks) {
+        try {
+          await deleteShopifyAutomaticDiscountsForBundle(admin, br.id, br?.title || null, "Break");
+          if (br.shopifyBreakProductId) {
+            await deleteShopifyProduct(admin, br.shopifyBreakProductId);
+          }
+        } catch (e) {
+          console.warn('Cleanup for break', br.id, e?.message);
+        }
+      }
+      await prisma.breakCollection.delete({
+        where: {
+          id,
+          shop,
+        },
+      });
+    } else {
+      return json({
+        success: false,
+        message: "Invalid collection type",
+      }, { status: 400 });
+    }
+
+    return json({
+      success: true,
+      message: "Collection deleted successfully!",
+    });
+  } catch (error) {
+    console.error("Delete error:", error);
+    return json({
+      success: false,
+      message: "Failed to delete collection",
+      details: error?.message ?? String(error),
+    }, { status: 500 });
+  }
+}
+
 export default function CuratedCollections() {
+  const { collections } = useLoaderData();
+  const actionData = useActionData();
+  const navigation = useNavigation();
   const [searchValue, setSearchValue] = useState("");
   const [activeModal, setActiveModal] = useState(false);
-  const [deleteIndex, setDeleteIndex] = useState(null);
-
+  const [deleteItem, setDeleteItem] = useState(null);
   const navigate = useNavigate();
+  const submit = useSubmit();
+  const revalidator = useRevalidator();
+
+  // Handle action response
+  useEffect(() => {
+    if (actionData?.success) {
+      setActiveModal(false);
+      setDeleteItem(null);
+      // Revalidate to refresh the data
+      revalidator.revalidate();
+    } else if (actionData?.success === false) {
+      console.error('Delete failed:', actionData.message);
+      // You can show an error toast here if needed
+    }
+  }, [actionData, revalidator]);
 
   const handleSearchChange = (value) => setSearchValue(value);
 
-  const collections = [
-    {
-      title: "T-Shirts",
-      status: "Active",
-      placement: "Selected products (7)",
-      groupType: "Bundle",
-      conv: 82,
-      revenue: "$9,762.21",
-    },
-    {
-      title: "Hats",
-      status: "Inactive",
-      placement: "All products but selected (2)",
-      groupType: "Break",
-      conv: 0,
-      revenue: "$0.00",
-    },
-    {
-      title: "Belts",
-      status: "Active",
-      placement: "All products",
-      groupType: "Break",
-      conv: 27,
-      revenue: "$4,559.21",
-    },
-  ];
-  
+  // Helper function to check if collection should be shown based on bundles/breaks status
+  const shouldShowCollection = (collection) => {
+    try {
+      const now = new Date();
+      
+      if (collection.collectionType === 'bundle' && collection.bundles) {
+        // Check if any bundle in the collection should be shown
+        const visibleBundles = collection.bundles.filter(bundle => {
+          const status = (bundle.status || '').toLowerCase();
+          
+          // Don't show Draft, Inactive, or Archived bundles
+          if (status === 'draft' || status === 'inactive' || status === 'archived') {
+            return false;
+          }
+          
+          // For Scheduled bundles, only show if startDate has arrived
+          if (status === 'scheduled') {
+            if (bundle.startDate) {
+              const startDate = new Date(bundle.startDate);
+              return now >= startDate;
+            }
+            return false;
+          }
+          
+          // For Active bundles, show them
+          if (status === 'active') {
+            return true;
+          }
+          
+          return false;
+        });
+        
+        // Collection is visible if it has at least one visible bundle
+        return visibleBundles.length > 0;
+      }
+      
+      if (collection.collectionType === 'break' && collection.breaks) {
+        // Check if any break in the collection should be shown
+        const visibleBreaks = collection.breaks.filter(breakItem => {
+          const status = (breakItem.status || '').toLowerCase();
+          
+          // Don't show Draft, Inactive, or Archived breaks
+          if (status === 'draft' || status === 'inactive' || status === 'archived') {
+            return false;
+          }
+          
+          // For Scheduled breaks, only show if startDate has arrived
+          if (status === 'scheduled') {
+            if (breakItem.startDate) {
+              const startDate = new Date(breakItem.startDate);
+              return now >= startDate;
+            }
+            return false;
+          }
+          
+          // For Active breaks, show them
+          if (status === 'active') {
+            return true;
+          }
+          
+          return false;
+        });
+        
+        // Collection is visible if it has at least one visible break
+        return visibleBreaks.length > 0;
+      }
+      
+      // If no bundles/breaks, don't show
+      return false;
+    } catch (err) {
+      console.error("Error checking collection visibility:", err);
+      return false;
+    }
+  };
 
-  const filteredCollections = collections.filter((item) =>
-    item.title.toLowerCase().includes(searchValue.toLowerCase())
-  );
+  const filteredCollections = collections.filter((item) => {
+    // First filter by status and dates
+    if (!shouldShowCollection(item)) {
+      return false;
+    }
+    
+    // Then filter by search text
+    return item.title.toLowerCase().includes(searchValue.toLowerCase());
+  });
 
-  const rows = filteredCollections.map((item, index) => [
+  const handleDelete = (item) => {
+    setDeleteItem(item);
+    setActiveModal(true);
+  };
+
+  const confirmDelete = () => {
+    if (deleteItem) {
+      const formData = new FormData();
+      formData.append("intent", "delete");
+      formData.append("collectionId", deleteItem.id.toString());
+      formData.append("collectionType", deleteItem.collectionType);
+
+      submit(formData, { method: "POST" });
+    }
+  };
+
+  const isDeleting = navigation.state === "submitting";
+
+  const getStatusBadgeTone = (status) => {
+    const s = (status || '').toLowerCase();
+    if (s === 'active') return 'success';
+    if (s === 'scheduled') return 'attention';
+    if (s === 'draft') return 'info';
+    if (s === 'archived') return 'neutral';
+    return 'critical'; // Inactive
+  };
+
+  const rows = filteredCollections.map((item) => [
     item.title,
-    <Badge tone={item.status === "Active" ? "success" : "critical"}>
+    <Badge tone={getStatusBadgeTone(item.status)}>
       {item.status}
     </Badge>,
     item.placement,
-    item.groupType,
+    item.type,
     item.conv,
     item.revenue,
     <InlineStack gap="2">
@@ -91,7 +476,16 @@ export default function CuratedCollections() {
         }
         size="micro"
         variant="tertiary"
-        onClick={() => navigate(`/bundle-collection/${item.title}`)}
+        onClick={() => {
+          const host = new URLSearchParams(window.location.search).get("host") || 
+                      sessionStorage.getItem("shopify-host") || 
+                      window.__SHOPIFY_HOST__;
+          const route = item.collectionType === 'bundle' 
+            ? `/bundle-collection/${encodeURIComponent(item.title)}`
+            : `/bundle-break/${encodeURIComponent(item.title)}`;
+          const url = host ? `${route}?host=${host}` : route;
+          navigate(url);
+        }}
       />
       <Button
         icon={
@@ -99,7 +493,13 @@ export default function CuratedCollections() {
         }
         size="micro"
         variant="tertiary"
-        onClick={() => console.log("Analytics", item.title)}
+        onClick={() => {
+          const host = new URLSearchParams(window.location.search).get("host") || 
+                      sessionStorage.getItem("shopify-host") || 
+                      window.__SHOPIFY_HOST__;
+          const url = host ? `/app/analytics?host=${host}` : `/app/analytics`;
+          navigate(url);
+        }}
       />
       <Button
         icon={
@@ -108,10 +508,7 @@ export default function CuratedCollections() {
         size="micro"
         variant="tertiary"
         tone="critical"
-        onClick={() => {
-          setDeleteIndex(index);
-          setActiveModal(true);
-        }}
+        onClick={() => handleDelete(item)}
       />
     </InlineStack>,
   ]);
@@ -185,7 +582,19 @@ export default function CuratedCollections() {
                           <List.Item>Discounts when selling larger quantities of the same product</List.Item>
                           <List.Item>Free shipping</List.Item>
                         </List>
-                        <Button style={{ bottom: "0"}}>Create Break Collection</Button>
+                        <Button style={{ bottom: "0"}}
+                        onClick={() => {
+                          const host =
+                            new URLSearchParams(window.location.search).get("host") ||
+                            sessionStorage.getItem("shopify-host") ||
+                            window.__SHOPIFY_HOST__;
+  
+                          const url = host
+                            ? `/bundle-break/new?host=${host}`
+                            : `/bundle-break/new`;
+  
+                          navigate(url);
+                        }}>Create Break Collection</Button>
                       </BlockStack>
                     </Box>
                     <img
@@ -203,8 +612,8 @@ export default function CuratedCollections() {
             {/* Table Header with Search */}
             <Layout.Section >
             <Card>
-              <InlineGrid columns={{ xs: "1fr", sm: "1fr auto auto" }} gap="4" alignItems="end">
-              <Box paddingBlockEnd="200" paddingInline="400">
+              <InlineGrid columns={{ xs: "1fr", sm: "1fr auto auto" }} gap="4"alignItems="end">
+              <Box paddingBlockEnd="100" paddingInline="100">
                 <InlineStack align="space-between" blockAlign="left">
                   {/* Action Buttons */}
                   <InlineStack gap="200">
@@ -217,7 +626,21 @@ export default function CuratedCollections() {
                     }}>
                       New Bundle Collection
                     </Button>
-                    <Button variant="primary" onClick={() => console.log("New Break")}>
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        const host =
+                          new URLSearchParams(window.location.search).get("host") ||
+                          sessionStorage.getItem("shopify-host") ||
+                          window.__SHOPIFY_HOST__;
+
+                        const url = host
+                          ? `/bundle-break/new?host=${host}`
+                          : `/bundle-break/new`;
+
+                        navigate(url);
+                      }}
+                    >
                       New Break Collection
                     </Button>
                   </InlineStack>
@@ -249,28 +672,46 @@ export default function CuratedCollections() {
                 />
               </Card>
 
-              {activeModal && (
+              {activeModal && deleteItem && (
                 <Modal
                   open={activeModal}
-                  onClose={() => setActiveModal(false)}
+                  onClose={() => {
+                    if (!isDeleting) {
+                      setActiveModal(false);
+                      setDeleteItem(null);
+                    }
+                  }}
                   title="Delete Collection"
                   primaryAction={{
-                    content: "Yes, delete",
-                    onAction: () => {
-                      console.log("Deleted collection at index:", deleteIndex);
-                      setActiveModal(false);
-                    },
+                    content: isDeleting ? "Deleting..." : "Yes, delete",
+                    onAction: confirmDelete,
                     destructive: true,
+                    loading: isDeleting,
+                    disabled: isDeleting,
                   }}
                   secondaryActions={[
                     {
                       content: "Cancel",
-                      onAction: () => setActiveModal(false),
+                      onAction: () => {
+                        if (!isDeleting) {
+                          setActiveModal(false);
+                          setDeleteItem(null);
+                        }
+                      },
+                      disabled: isDeleting,
                     },
                   ]}
                 >
                   <Modal.Section>
-                    <Text as="p">Are you sure you want to delete this collection?</Text>
+                    <Text as="p">
+                      Are you sure you want to delete the collection "{deleteItem.title}"? 
+                      This action cannot be undone.
+                    </Text>
+                    {actionData?.success === false && (
+                      <Text as="p" tone="critical">
+                        Error: {actionData.message}
+                      </Text>
+                    )}
                   </Modal.Section>
                 </Modal>
               )}
@@ -280,5 +721,7 @@ export default function CuratedCollections() {
         </Layout.Section>
       </Layout>
     </Page>
+    
   );
+  
 }

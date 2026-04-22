@@ -33,8 +33,9 @@ function validateProxySignature(url) {
 }
 
 async function fetchProductDetails(request, productId) {
+  console.log('productId',productId);
+  
   try {
-    console.log('fetchProductDetails');
     const { admin } = await shopify.authenticate.admin(request);
     console.log('admin');
     if (!admin) {
@@ -292,118 +293,106 @@ async function generateBundleCollectionHTML(request, shop, bundleCollection) {
     `;
   }
 
+  const collectionsHTML = await Promise.all(
+    bundleCollection.map(async (collection) => {
+      const colorSettings = collection.colorSettings || {};
+      const colors = {
+        cardBg: colorSettings.cardBg || "#ffffff",
+        cardBorder: colorSettings.cardBorder || "#e1e3e5",
+        titleColor: colorSettings.titleColor || "#000000",
+        subtitleColor: colorSettings.subtitleColor || "#666666",
+        bundleLabelBg: colorSettings.bundleLabelBg || "#f0f0f0",
+        bundleLabelColor: colorSettings.bundleLabelColor || "#000000",
+        productCardBg: colorSettings.productCardBg || "#ffffff",
+        productCardBorder: colorSettings.productCardBorder || "#e1e3e5",
+        productLabelColor: colorSettings.productLabelColor || "#000000",
+        productPriceColor: colorSettings.productPriceColor || "#000000",
+        productDiscountColor: colorSettings.productDiscountColor || "#ff0000",
+        productDiscountBg: colorSettings.productDiscountBg || "#fff5f5",
+        freeGiftCardBg: colorSettings.freeGiftCardBg || "#f0f8ff",
+        freeGiftLabelColor: colorSettings.freeGiftLabelColor || "#0066cc",
+        buttonLabelColor: colorSettings.buttonLabelColor || "#ffffff",
+        buttonBgLabelColor: colorSettings.buttonBgLabelColor || "#0066cc"
+      };
+
+      const bundlesHTML = await Promise.all(
+        (collection.bundles || []).map(async (bundle) => {
+          const bundleColorSettings = bundle.colorSettings || {};
+          const bundleColors = {
+            ...colors,
+            ...bundleColorSettings,
+          };
+
+          const productsHTML = await Promise.all(
+            (bundle.products || []).map(async (product, index) => {
+              const productDetails = await fetchProductDetails(request, product.shopifyId);
+              const productImage = productDetails.primaryImage || "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png";
+
+              return `
+                <div class="product-item" style="background-color: ${bundleColors.productCardBg}; border: 1px solid ${bundleColors.productCardBorder};">
+                  ${index > 0 ? `
+                    <div class="plus-icon">
+                      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                        <path d="M10 4V16M4 10H16" stroke="${bundleColors.productLabelColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </div>
+                  ` : ''}
+                  <div class="product-details">
+                    <img src="${productImage}" alt="${productDetails.title || 'Product'}" class="product-thumbnail">
+                    <div class="product-info">
+                      <h6 style="color: ${bundleColors.productLabelColor};">${productDetails.title || 'No title'}</h6>
+                      <div class="price-section">
+                        <span class="price" style="color: ${bundleColors.productPriceColor};">${formatPrice(productDetails.price)}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+          );
+
+          return `
+            <div class="bundle-item" style="width:300px; background-color: ${bundleColors.cardBg}; border: 1px solid ${bundleColors.cardBorder};">
+              <div class="bundle-header">
+                <h4 style="color: ${bundleColors.titleColor};">${bundle.title || 'Untitled Bundle'}</h4>
+                <div class="bundle-meta">
+                  <span class="status-badge" style="background-color: ${bundleColors.bundleLabelBg}; color: ${bundleColors.bundleLabelColor};">${bundle.labelOption || 'Unknown'}</span>
+                </div>
+              </div>
+              ${bundle.freeGiftEnabled ? `
+                <div class="free-gift-banner" style="background-color: ${bundleColors.freeGiftCardBg}; color: ${bundleColors.freeGiftLabelColor};">
+                  🎁 Free Gift Included
+                </div>
+              ` : ''}
+              <div class="products-section">
+                ${productsHTML.join('')}
+              </div>
+            </div>
+          `;
+        })
+      );
+
+      return `
+        <div class="collection-item" style="background-color: ${colors.cardBg}; border: 1px solid ${colors.cardBorder};">
+          <div class="collection-header">
+            <h2 style="color: ${colors.titleColor};">${collection.name || 'Untitled Collection'}</h2>
+          </div>
+          <div class="bundles-section">
+            ${bundlesHTML.join('')}
+          </div>
+        </div>
+      `;
+    })
+  );
+
   return `
     <div class="collections-container">
       <h1 class="page-title">Bundle Collections - ${shop}</h1>
-      ${await Promise.all(bundleCollection.map(async (collection) => {
-        const colorSettings = collection.colorSettings || {};
-        const colors = {
-          cardBg: colorSettings.cardBg || "#ffffff",
-          cardBorder: colorSettings.cardBorder || "#e1e3e5",
-          titleColor: colorSettings.titleColor || "#000000",
-          subtitleColor: colorSettings.subtitleColor || "#666666",
-          bundleLabelBg: colorSettings.bundleLabelBg || "#f0f0f0",
-          bundleLabelColor: colorSettings.bundleLabelColor || "#000000",
-          productCardBg: colorSettings.productCardBg || "#ffffff",
-          productCardBorder: colorSettings.productCardBorder || "#e1e3e5",
-          productLabelColor: colorSettings.productLabelColor || "#000000",
-          productPriceColor: colorSettings.productPriceColor || "#000000",
-          productDiscountColor: colorSettings.productDiscountColor || "#ff0000",
-          productDiscountBg: colorSettings.productDiscountBg || "#fff5f5",
-          freeGiftCardBg: colorSettings.freeGiftCardBg || "#f0f8ff",
-          freeGiftLabelColor: colorSettings.freeGiftLabelColor || "#0066cc",
-          buttonLabelColor: colorSettings.buttonLabelColor || "#ffffff",
-          buttonBgLabelColor: colorSettings.buttonBgLabelColor || "#0066cc"
-        };
-
-        return `
-          <div class="collection-item" style="background-color: ${colors.cardBg}; border: 1px solid ${colors.cardBorder};">
-            <div class="collection-header">
-              <h2 style="color: ${colors.titleColor};">${collection.title || 'Untitled Collection'}</h2>
-              ${collection.subtitle ? `<p class="subtitle" style="color: ${colors.subtitleColor};">${collection.subtitle}</p>` : ''}
-              <div class="collection-meta">
-                <span class="status-badge" style="background-color: ${colors.bundleLabelBg}; color: ${colors.bundleLabelColor};">${collection.status || 'Unknown'}</span>
-                <span class="bundle-type" style="color: ${colors.productLabelColor};">Type: ${collection.bundleType || 'Unknown'}</span>
-                <span class="created-date">Created: ${new Date(collection.createdAt).toLocaleDateString()}</span>
-              </div>
-            </div>
-            
-            <div class="bundles-section">
-              <h3>Bundles (${collection.bundles?.length || 0})</h3>
-              ${await Promise.all(collection.bundles?.map(async (bundle) => {
-                const bundleColorSettings = bundle.colorSettings || {};
-                const bundleColors = {
-                  cardBg: bundleColorSettings.cardBg || colors.cardBg,
-                  cardBorder: bundleColorSettings.cardBorder || colors.cardBorder,
-                  titleColor: bundleColorSettings.titleColor || colors.titleColor,
-                  productCardBg: bundleColorSettings.productCardBg || colors.productCardBg,
-                  productCardBorder: bundleColorSettings.productCardBorder || colors.productCardBorder,
-                  productLabelColor: bundleColorSettings.productLabelColor || colors.productLabelColor,
-                  productPriceColor: bundleColorSettings.productPriceColor || colors.productPriceColor,
-                  productDiscountColor: bundleColorSettings.productDiscountColor || colors.productDiscountColor,
-                  productDiscountBg: bundleColorSettings.productDiscountBg || colors.productDiscountBg,
-                  freeGiftCardBg: bundleColorSettings.freeGiftCardBg || colors.freeGiftCardBg,
-                  freeGiftLabelColor: bundleColorSettings.freeGiftLabelColor || colors.freeGiftLabelColor,
-                  buttonLabelColor: bundleColorSettings.buttonLabelColor || colors.buttonLabelColor,
-                  buttonBgLabelColor: bundleColorSettings.buttonBgLabelColor || colors.buttonBgLabelColor
-                };
-
-                return `
-                  <div class="bundle-item" style="background-color: ${bundleColors.cardBg}; border: 1px solid ${bundleColors.cardBorder};">
-                    <div class="bundle-header">
-                      <h4 style="color: ${bundleColors.titleColor};">${bundle.title || 'Untitled Bundle'}</h4>
-                      <div class="bundle-meta">
-                        <span class="status-badge" style="background-color: ${bundleColors.bundleLabelBg}; color: ${bundleColors.bundleLabelColor};">${bundle.status || 'Unknown'}</span>
-                        <span class="bundle-type" style="color: ${bundleColors.productLabelColor};">${bundle.type || 'Unknown'}</span>
-                      </div>
-                    </div>
-                    
-                    ${bundle.freeGiftEnabled ? `
-                      <div class="free-gift-banner" style="background-color: ${bundleColors.freeGiftCardBg}; color: ${bundleColors.freeGiftLabelColor};">
-                        🎁 Free Gift Included
-                      </div>
-                    ` : ''}
-                    
-                    <div class="products-section">
-                      <h5>Products (${bundle.products?.length || 0})</h5>
-                      ${await Promise.all(bundle.products?.map(async (product, index) => {
-                        // Fetch product details from Shopify
-                        const productDetails = await fetchProductDetails(request, product.productId);
-                        const productImage = productDetails.primaryImage || "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png";
-                        
-                        return `
-                          <div class="product-item" style="background-color: ${bundleColors.productCardBg}; border: 1px solid ${bundleColors.productCardBorder};">
-                            ${index > 0 ? `
-                              <div class="plus-icon">
-                                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                                  <path d="M10 4V16M4 10H16" stroke="${bundleColors.productLabelColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                              </div>
-                            ` : ''}
-                            
-                            <div class="product-details">
-                              <img src="${productImage}" alt="${productDetails.title || 'Product'}" class="product-thumbnail">
-                              <div class="product-info">
-                                <h6 style="color: ${bundleColors.productLabelColor};">${productDetails.title || 'No title'}</h6>
-                                <div class="price-section">
-                                  <span class="price" style="color: ${bundleColors.productPriceColor};">${formatPrice(productDetails.price)}</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        `;
-                      }) || [])}
-                    </div>
-                  </div>
-                `;
-              }) || [])}
-            </div>
-          </div>
-        `;
-      }))}
+      ${collectionsHTML.join('')}
     </div>
   `;
 }
+
 
 async function generateHTML(request, shop, title, breakCollection, bundleCollection) {
   let content = '';
@@ -502,6 +491,8 @@ async function generateHTML(request, shop, title, breakCollection, bundleCollect
         
         .breaks-section, .bundles-section {
           margin-top: 20px;
+          display: flex;
+          gap: 20px;
         }
         
         .breaks-section h3, .bundles-section h3 {
@@ -540,7 +531,7 @@ async function generateHTML(request, shop, title, breakCollection, bundleCollect
         }
         
         .free-shipping-banner, .free-gift-banner {
-          padding: 8px 12px;
+          padding: 0px 12px;
           border-radius: 4px;
           font-size: 0.875rem;
           font-weight: 500;
@@ -691,67 +682,112 @@ async function generateHTML(request, shop, title, breakCollection, bundleCollect
 }
 
 export async function loader({ request }) {
-  
   const url = new URL(request.url);
   const shop = url.searchParams.get("shop");
   const title = url.searchParams.get("title");
-  
-  if (validateProxySignature(url) == false) {
-    return new Response("Invalid signature", { 
-      status: 403,
-      headers: { "Content-Type": "text/html" }
-    });
+
+  if (!validateProxySignature(url)) {
+    return json(
+      { error: "Invalid signature" },
+      { status: 403 }
+    );
   }
-  
+
   let breakCollection = null;
   let bundleCollection = null;
 
-  // Only fetch break collection data if title parameter is "breakCollection"
-  if (title === "breakCollection") {
-    try {
+  try {
+    if (title === "breakCollection") {
       breakCollection = await prisma.breakCollection.findMany({
-        where: {
-          shop: shop,
-        },
-        include: {
+        where: { shop },
+        select: {
+          name: true,
+          headerText: true,
+          placement: true,
+          selectedItems: true,
           breaks: {
-            include: {
+            select: {
+              title: true,
+              status: true,
+              startDate: true,
+              endDate: true,
+              labelOption: true,
+              customLabel: true,
+              freeShipping: true,
+              subscribeEnabled: true,
+              percentSavings: true,
               products: {
-                include: {
-                  quantities: true
+                select: {
+                  shopifyId: true,
+                  quantities: {
+                    select: {
+                      quantity: true,
+                      discount: true,
+                      discountType: true,
+                    }
+                  }
                 }
-              }
+              },
+              colorSettings: true,
+              shopifyBreakProductId: true
             }
           }
         }
       });
-    } catch (error) {
-      console.error('Error fetching break collection:', error);
-      breakCollection = null;
+      
+      
+      breakCollection = breakCollection.map(bc => ({
+        name: bc.name,
+        headerText: bc.headerText,
+        placement: bc.placement,
+        selectedItemIds: bc.selectedItems?.map(item => item.id) || [],
+        breaks: bc.breaks
+      }));
+      
+
+    } else if (title === "bundleCollection") {
+      bundleCollection = await prisma.bundleCollection.findMany({
+        where: { shop },
+        select: {
+          name: true,
+          headerText: true,
+          placement: true,
+          selectedItems: true,
+          bundles: {
+            select: {
+              title: true,
+              subtitle: true,
+              startDate: true,
+              endDate: true,
+              bundleType: true,
+              labelOption: true,
+              customLabel: true,
+              freeShipping: true,
+              freeGiftEnabled: true,
+              freeGiftId: true,
+              products: true,
+              shopifyBundleProductId: true,
+              colorSettings: true
+            }
+          }
+        }
+      });
+      bundleCollection = bundleCollection.map(bc => ({
+        name: bc.name,
+        headerText: bc.headerText,
+        placement: bc.placement,
+        selectedItemIds: bc.selectedItems?.map(item => item.id) || [],
+        bundles: bc.bundles
+      }));
     }
+  } catch (error) {
+    console.error("Database fetch error:", error);
+    return json(
+      { error: "Database fetch failed" },
+      { status: 500 }
+    );
   }
 
-  // Only fetch bundle collection data if title parameter is "bundleCollection"
-  if (title === "bundleCollection") {
-    try {
-      bundleCollection = await prisma.bundleCollection.findMany({
-        where: {
-          shop: shop,
-        },
-        include: {
-          bundles: {
-            include: {
-              products: true
-            }
-          }
-        }
-      });
-    } catch (error) {
-      console.error('Error fetching bundle collection:', error);
-      bundleCollection = null;
-    }
-  }
- 
   const html = await generateHTML(request, shop, title, breakCollection, bundleCollection);
   
   return new Response(html, {

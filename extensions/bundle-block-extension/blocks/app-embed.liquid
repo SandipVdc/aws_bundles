@@ -1,16 +1,20 @@
-<span style="color: {{ block.settings.color }}">
-    App blocks let you build powerful integrations with online store themes.
-    </span>
-    
-    {% schema %}
-      {
-        "name": "Hello World",
-        "target": "section",
-        "enabled_on": {
-          "templates": ["index"]
-        },
-        "settings": [
-            { "label": "Color", "id": "color", "type": "color", "default": "#000000" }
-        ]
-      }
-    {% endschema %}
+{% if request.design_mode %}
+  <div style="padding:8px 12px; margin:8px 0; background:#eef6ff; border:1px dashed #8ab4f8; border-radius:6px; color:#1f3b6f; font-size:12px;">
+    Bundles Curator AI embed is enabled.
+  </div>
+{% endif %}
+
+<script>
+  (function() {
+    window.__CURATO_APP_EMBED_ENABLED = true;
+    document.documentElement.setAttribute("data-curato-embed-enabled", "true");
+    document.dispatchEvent(new CustomEvent("curato:embed:enabled"));
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Bundles Curator AI Embed",
+  "target": "body"
+}
+{% endschema %}

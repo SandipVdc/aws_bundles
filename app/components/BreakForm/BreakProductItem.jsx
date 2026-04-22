@@ -12,8 +12,12 @@ import {
   Button,
 } from '@shopify/polaris';
 import { ShimmerBox } from '../skeleton/ShimmerSkeleton';
+import { formatPrice } from '../../utils/currency';
+import plusImage from "../../routes/bundle-ai/assets/Plus2x.png";
+
 
 export function BreakProductItem({
+  currency = 'USD',
   product,
   detail,
   renderVariantOptions,
@@ -30,15 +34,8 @@ export function BreakProductItem({
     productDiscountBg,
     productDiscountPriceColor,
     productCardBg,
-    productCardBorder,
+    productCardBorder
   } = colors;
-
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(price);
-  };
 
   const calculateDiscountedPrice = (originalPrice, quantity, discount, discountType) => {
     let discountedPrice = originalPrice;
@@ -53,7 +50,7 @@ export function BreakProductItem({
   };
 
   return (
-    <InlineStack gap="400">
+    <div style={{ width: "100%" }}>
       
 
       {/* Quantity Options */}
@@ -72,26 +69,36 @@ export function BreakProductItem({
             const savings = totalOriginalPrice - totalDiscountedPrice;
 
             return (
-              <Card background="bg-surface-secondary" padding="400" gap="300">
+              
+              <div>
+                
                 {/* Header Row */}
-                <Box style={{padding: "8px 8px",}} padding="300">
+                {/* <Box style={{padding: "8px 8px",}} padding="300">
                   <InlineStack align="space-between">
                     <Text variant="headingMd" fontWeight="bold">
                       <span style={{ color: productLabelColor }}>
-                        Buy {qty.quantity}, save {qty.discountType === 'percent' ? `${qty.discount}%` : `$${qty.discount}`}
+                        Buy {qty.quantity}, save {qty.discountType === 'percent' ? `${qty.discount}%` : formatPrice(qty.discount, currency)}
                       </span>
                     </Text>
                     <Badge tone="success" background="bg-success-subdued">
                       <span style={{ color: productDiscountColor }}>
-                        {qty.discountType === 'percent' ? `${qty.discount}% OFF` : `$${qty.discount} OFF`}
+                        {qty.discountType === 'percent' ? `${qty.discount}% OFF` : `${formatPrice(qty.discount, currency)} OFF`}
                       </span>
                     </Badge>
                   </InlineStack>
-                </Box>
+                </Box> */}
                 {/* Product Header */}
+                
                 <BlockStack padding="400">
-                <Card background="bg-surface" padding="400">
+                  
+                <div style={{ 
+                    border: `1px solid ${productCardBorder}`, 
+                    borderRadius: '8px', 
+                    padding: '12px',
+                    backgroundColor: productCardBg
+                  }}>      
                   <InlineStack gap="300" align="start">
+                   
                     <Thumbnail
                       source={detail?.primaryImage || "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png"}
                       alt={detail?.title || product.name}
@@ -103,151 +110,75 @@ export function BreakProductItem({
                           {detail?.title || product.name}
                         </span>
                       </Text>
-                      <Text variant="bodySm" tone="subdued">
-                        <span style={{ color: productPriceColor }}>
-                          {formatPrice(detail?.price || 0)}
+                     <Text variant="bodySm" fontWeight="bold">
+                        <span style={{ color: productDiscountColor }}>
+                          {formatPrice(totalDiscountedPrice > 0 ? totalDiscountedPrice : totalOriginalPrice)}
                         </span>
                       </Text>
+                      {totalOriginalPrice > totalDiscountedPrice && (
+                        <Text variant="bodySm">
+                          <span style={{ color: productPriceColor, textDecoration: 'line-through' }}>
+                            {formatPrice(totalOriginalPrice)}
+                          </span>
+                        </Text>
+                        )}
+                        
                     </BlockStack>
+                    
                   </InlineStack>
-                </Card>
+                  </div>
+                  <div style={{ borderBottom: `1px solid #e1e3e5`, margin: '10px 8px' }} />
                 </BlockStack>
+                
                 <BlockStack gap="300" padding="400">
                   {/* Variant Selectors - Only show if options exist and are not just a single title */}
                   {detail.options && detail.options.length > 1 || (detail.options && detail.options.length === 1 && detail.options[0]?.name !== 'Title') ? (
-                    <BlockStack gap="200">
-                      <Text variant="bodyMd" alignment='center' fontWeight="medium" >
-                        <span style={{ color: productLabelColor, padding: '10px'}}>Select Your Item</span>
-                      </Text>
-                      
-                      <BlockStack gap="200">
-                        {Array.from({ length: parseInt(qty.quantity) }, (_, itemIndex) => (
-                          <Box key={itemIndex}>
-                            <Card background="bg-surface" padding="300">
-                              <BlockStack gap="200">
-                                <Text variant="bodySm" fontWeight="medium">
-                                  <span style={{ color: productLabelColor }}>
-                                    Item #{itemIndex + 1}
-                                  </span>
-                                </Text>
-                                {detail.options && renderVariantOptions(
-                                  `product-${detail.id}-qty-${qty.quantity}-item-${itemIndex}`, 
-                                  detail.options
-                                )}
-                              </BlockStack>
-                            </Card>
-                          </Box>
-                        ))}
-                      </BlockStack>
-                    </BlockStack>
+                   <BlockStack gap="200">
+                   <Text variant="bodyMd" alignment="start" fontWeight="medium">
+                     <span style={{ color: productLabelColor }}>
+                       Select variants
+                     </span>
+                   </Text>
+                 
+                   <BlockStack gap="300">
+                     {Array.from({ length: parseInt(qty.quantity) }, (_, itemIndex) => (
+                       <BlockStack key={itemIndex} gap="200">
+                 
+                         {/* Plus icon between products */}
+                         {itemIndex > 0 && (
+                           <InlineStack align="center">
+                             <img src={plusImage} alt="plus" width={20} height={20} />
+                           </InlineStack>
+                         )}
+                 
+                         {/* Product title */}
+                         <Text variant="bodySm" fontWeight="medium">
+                           <span style={{ color: productLabelColor }}>
+                             {itemIndex + 1}. {detail.title}
+                           </span>
+                         </Text>
+                 
+                         {/* Variant options */}
+                         {detail.options && renderVariantOptions(
+                           `product-${detail.id}-qty-${qty.quantity}-item-${itemIndex}`,
+                           detail.options
+                         )}
+                 
+                       </BlockStack>
+                     ))}
+                   </BlockStack>
+                 </BlockStack>
                   ) : null}
-                  {/* Pricing Section */}
-                  <div style={{padding: "8px 8px",}} padding="300">
-                    <BlockStack align="space-between">
-                      { totalDiscountedPrice <= 0 ? (
-                        // 💠 Skeletons while loading or no price yet
-                        <InlineStack gap="200" align="left" padding="400">
-                          <ShimmerBox width="80px" height="24px" borderRadius="6px" />
-                          <ShimmerBox width="120px" height="36px" borderRadius="6px" />
-                        </InlineStack>
-                      ) : (
-                        // ✅ Real content when data is ready
-                        <>
-                          <InlineStack gap="200" align="space-between" padding="400">
-                          <Text variant="bodyLg" fontWeight="bold">
-                            <span style={{color: productPriceColor}}>
-                            {!isNaN(parseFloat(totalDiscountedPrice)) && parseFloat(totalDiscountedPrice) > 0
-                              ? `$${parseFloat(totalDiscountedPrice).toFixed(2)}`
-                              : `$${parseFloat(totalOriginalPrice).toFixed(2)}`}</span>
-                          </Text>
-                            {totalOriginalPrice > totalDiscountedPrice && (
-                              <BlockStack gap="200">
-                                <span
-                                  style={{
-                                    backgroundColor: productDiscountBg,
-                                    color: productDiscountColor,
-                                    padding: "2px 6px",
-                                    borderRadius: "4px",
-                                    fontSize: "12px",
-                                    display: "inline-block"
-                                  }}
-                                >
-                                  {(
-                                    ((totalOriginalPrice - totalDiscountedPrice) / totalOriginalPrice) *
-                                    100
-                                  ).toFixed(0)}
-                                  % Off
-                                </span>
-                              </BlockStack>
-                            )}
-                            <button
-                              style={{
-                                backgroundColor: buttonBgLabelColor,
-                                color: buttonLabelColor,
-                                padding: "8px 16px",
-                                borderRadius: "6px",
-                                border: "none",
-                                fontSize: "14px",
-                                fontWeight: "500",
-                                cursor: "pointer",
-                                display: "inline-block"
-                              }}
-                            >
-                              Add to cart
-                            </button>
-                          </InlineStack>
-                          {subscribeEnabled !== "disable" &&	percentSavings > 0 && (
-                            <div style={{ paddingTop: '10px' }}>
-                            <InlineStack gap="200" align-items="center" align="space-between" padding="400" style={{paddingTop: '10px'}}>
-                              <Text variant="bodyLg" fontWeight="bold">
-                                <span style={{color: productPriceColor}}>${(
-                                  totalDiscountedPrice -
-                                  (totalDiscountedPrice * percentSavings) / 100
-                                ).toFixed(2)}</span>
-                              </Text>
-                              <BlockStack gap="200">
-                                <span
-                                  style={{
-                                    backgroundColor: productDiscountBg,
-                                    color: productDiscountColor,
-                                    padding: "2px 6px",
-                                    borderRadius: "4px",
-                                    fontSize: "12px",
-                                    display: "inline-block"
-                                  }}
-                                >
-                                  {percentSavings}% Off
-                                </span>
-                              </BlockStack>
-                              <button
-                                style={{
-                                  backgroundColor: buttonLabelColor,
-                                  color: buttonBgLabelColor,
-                                  padding: "8px 16px",
-                                  borderRadius: "6px",
-                                  border: "none",
-                                  fontSize: "14px",
-                                  fontWeight: "500",
-                                  cursor: "pointer",
-                                  display: "inline-block"
-                                }}
-                              >
-                                Subscribe
-                              </button>
-                            </InlineStack>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </BlockStack>
-                  </div>
                 </BlockStack>
-              </Card>
+                {/* Pricing Section */}
+                
+              </div>
+              
             );
           })()}
         </BlockStack>
       )}
-
-    </InlineStack>
+      
+    </div>
   );
 } 

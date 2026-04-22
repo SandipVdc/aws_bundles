@@ -1,0 +1,1 @@
+ALTER TABLE "ShopPlan" ADD COLUMN "chargeId" TEXT;

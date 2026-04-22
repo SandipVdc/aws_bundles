@@ -1,0 +1,30 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "f4cfe822b3050f82fa5f344f13bf8011"
+name = "bundles-curato-ai-1"
+application_url = "https://position-continue-opinion-widescreen.trycloudflare.com"
+embedded = true
+
+[webhooks]
+api_version = "2026-07"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_all_orders,write_checkouts,read_checkouts,read_customers,write_customers,read_discounts,write_discounts,read_files,write_files,write_inventory,read_inventory,read_locations,read_orders,write_orders,read_products,write_products,read_publications,write_publications,write_own_subscription_contracts,read_own_subscription_contracts"
+optional_scopes = [ ]
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = [
+  "https://position-continue-opinion-widescreen.trycloudflare.com/auth/callback",
+  "https://position-continue-opinion-widescreen.trycloudflare.com/auth/shopify/callback",
+  "https://position-continue-opinion-widescreen.trycloudflare.com/api/auth/callback"
+]
+
+[app_proxy]
+url = "https://position-continue-opinion-widescreen.trycloudflare.com/bundle-ai"
+subpath = "bundle-ai"
+prefix = "apps"
+
+[build]
+automatically_update_urls_on_dev = true

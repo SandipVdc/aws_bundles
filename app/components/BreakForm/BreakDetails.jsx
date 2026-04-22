@@ -7,7 +7,7 @@ import {
   FormLayout
 } from '@shopify/polaris';
 
-export function BreakDetails({ title, setTitle }) {
+export function BreakDetails({ title, setTitle, error }) {
   return (
     <Card>
       <BlockStack gap="400">
@@ -23,6 +23,7 @@ export function BreakDetails({ title, setTitle }) {
             placeholder="Enter break title"
             helpText="This will be displayed as the main heading for your break"
             requiredIndicator
+            error={error}
           />
         </FormLayout>
       </BlockStack>

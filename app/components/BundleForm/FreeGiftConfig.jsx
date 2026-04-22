@@ -71,10 +71,13 @@ export function FreeGiftConfig({
                   <Tag>{selectedGift.title}</Tag>
                 </Box>
               </Box>
+              
             )}
           </FormLayout>
         )}
+
       </BlockStack>
+
     </Card>
   );
 }

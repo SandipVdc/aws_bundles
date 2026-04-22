@@ -96,6 +96,9 @@ import {
           {/* Render variant options for static bundles if options exist */}
           { detail.options && renderVariantOptions(`product-${detail.id}`, detail.options)}
         </BlockStack>
+        <div>
+          hello
+        </div>
       </Box>
     );
   }

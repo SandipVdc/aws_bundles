@@ -1,11 +1,11 @@
-// app/routes/test-action.jsx
+// app/routes/app.test-action.jsx
 import { json } from "@remix-run/node";
 import { useSubmit, useActionData } from "@remix-run/react";
 import { authenticate } from "../shopify.server";
 
 export async function loader({ request }) {
   console.log("🟢 LOADER CALLED - Route file is loaded");
-  await authenticate.admin(request); // Add this line
+  await authenticate.admin(request);
   return json({ loaded: true });
 }
 
@@ -30,29 +30,50 @@ export default function TestAction() {
     const formData = new FormData();
     formData.append("test", "hello from useSubmit");
 
-    // Explicitly specify the current route
-    submit({formData}, { 
-      method: "POST",
-      action: "/app/test-action"  // Add this line
+    // CORRECT: Pass the FormData directly, not as an object
+    submit(formData, { 
+      method: "POST"
     });
     
     console.log("🎯 submit() called");
   };
 
+  // Alternative: If you want to pass plain object
+  const handleSubmitWithObject = () => {
+    console.log("🎯 handleSubmitWithObject called");
+    
+    // Pass plain object directly
+    submit(
+      { test: "hello from useSubmit object" }, 
+      { 
+        method: "POST",
+        encType: "application/json" // Important for JSON
+      }
+    );
+  };
+
   return (
-    <div>
+    <div style={{ padding: "20px" }}>
       <h1>Route Diagnostic Test</h1>
 
-      {/* Button using useSubmit */}
+      {/* Button using useSubmit with FormData */}
       <button type="button" onClick={handleSubmit}>
-        Submit with useSubmit
+        Submit with useSubmit (FormData)
       </button>
 
-      <hr className="my-4" />
+      <button 
+        type="button" 
+        onClick={handleSubmitWithObject}
+        style={{ marginLeft: "10px" }}
+      >
+        Submit with useSubmit (Object)
+      </button>
+
+      <hr style={{ margin: "20px 0" }} />
 
       {/* Basic HTML form */}
       <form method="POST">
-        <input name="test" value="hello from form" readOnly />
+        <input name="test" defaultValue="hello from form" />
         <button type="submit">Submit Basic Form</button>
       </form>
 

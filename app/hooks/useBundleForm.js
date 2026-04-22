@@ -27,6 +27,12 @@ export function useBundleForm(existingBundle, allProducts) {
   const [selectedGiftId, setSelectedGiftId] = useState([]);
   const [freeGift, setFreeGift] = useState(null);
 
+  // Bundle-level: when total variant options > 3, user chooses exactly 3 (keys like "Product A - Size")
+  const [selectedBundleOptionKeys, setSelectedBundleOptionKeys] = useState([]);
+
+  // Multiple images for bundle product (Shopify admin)
+  const [bundleImageUrls, setBundleImageUrls] = useState([]);
+
   // Static bundle products
   const [products, setProducts] = useState([
     {
@@ -37,6 +43,7 @@ export function useBundleForm(existingBundle, allProducts) {
       discountType: "percent",
       suggestions: [],
       loading: false,
+      selectedOptionNames: [],
     }
   ]);
 
@@ -59,6 +66,8 @@ export function useBundleForm(existingBundle, allProducts) {
   const [productDiscountColor, setProductDiscountColor] = useState("#E20000");
   const [productDiscountBg, setProductDiscountBg] = useState("#EBD4D3");
   const [productDiscountPriceColor, setProductDiscountPriceColor] = useState("#E20000");
+  const [freeShippingCardBg, setFreeShippingCardBg] = useState("#f0f8ff");
+  const [freeShippingLabelColor, setFreeShippingLabelColor] = useState("#0066cc");
   const [freeGiftLabelColor, setFreeGiftLabelColor] = useState("#E20000");
   const [freeGiftCardBg, setFreeGiftCardBg] = useState("#EBD4D3");
   const [freeGiftCardBorder, setFreeGiftCardBorder] = useState("#E20000");
@@ -85,7 +94,21 @@ export function useBundleForm(existingBundle, allProducts) {
       setDiscount2(existingBundle.discount2?.toString() || "");
       setDiscount3(existingBundle.discount3?.toString() || "");
       setDiscount4(existingBundle.discount4?.toString() || "");
-      setStrategies(existingBundle.aiStrategies || []);
+      // Parse aiStrategies from JSON string to array
+      let parsedStrategies = [];
+      if (existingBundle.aiStrategies) {
+        try {
+          if (typeof existingBundle.aiStrategies === 'string') {
+            parsedStrategies = JSON.parse(existingBundle.aiStrategies);
+          } else if (Array.isArray(existingBundle.aiStrategies)) {
+            parsedStrategies = existingBundle.aiStrategies;
+          }
+        } catch (e) {
+          console.warn('Failed to parse aiStrategies:', e);
+          parsedStrategies = [];
+        }
+      }
+      setStrategies(parsedStrategies);
       
       if (existingBundle.selectedItems) {
         try {
@@ -111,6 +134,8 @@ export function useBundleForm(existingBundle, allProducts) {
         setProductDiscountColor(colors.productDiscountColor || "#E20000");
         setProductDiscountBg(colors.productDiscountBg || "#EBD4D3");
         setProductDiscountPriceColor(colors.productDiscountPriceColor || "#E20000");
+        setFreeShippingCardBg(colors.freeShippingCardBg || "#f0f8ff");
+        setFreeShippingLabelColor(colors.freeShippingLabelColor || "#0066cc");
         setFreeGiftLabelColor(colors.freeGiftLabelColor || "#E20000");
         setFreeGiftCardBg(colors.freeGiftCardBg || "#EBD4D3");
         setFreeGiftCardBorder(colors.freeGiftCardBorder || "#E20000");
@@ -131,11 +156,27 @@ export function useBundleForm(existingBundle, allProducts) {
         setProductDiscountColor(existingBundle.productDiscountColor || "#E20000");
         setProductDiscountBg(existingBundle.productDiscountBg || "#EBD4D3");
         setProductDiscountPriceColor(existingBundle.productDiscountPriceColor || "#E20000");
+        setFreeShippingCardBg(existingBundle.freeShippingCardBg || "#f0f8ff");
+        setFreeShippingLabelColor(existingBundle.freeShippingLabelColor || "#0066cc");
         setFreeGiftLabelColor(existingBundle.freeGiftLabelColor || "#E20000");
         setFreeGiftCardBg(existingBundle.freeGiftCardBg || "#EBD4D3");
         setFreeGiftCardBorder(existingBundle.freeGiftCardBorder || "#E20000");
         setButtonLabelColor(existingBundle.buttonLabelColor || "#FFFFFF");
         setButtonBgLabelColor(existingBundle.buttonBgLabelColor || "#E20000");
+      }
+
+      // Bundle-level option keys (for static bundles with >3 total options)
+      if (existingBundle.selectedBundleOptionKeys && Array.isArray(existingBundle.selectedBundleOptionKeys)) {
+        setSelectedBundleOptionKeys(existingBundle.selectedBundleOptionKeys);
+      } else {
+        setSelectedBundleOptionKeys([]);
+      }
+
+      // Bundle images for Shopify product
+      if (existingBundle.bundleImageUrls && Array.isArray(existingBundle.bundleImageUrls)) {
+        setBundleImageUrls(existingBundle.bundleImageUrls);
+      } else {
+        setBundleImageUrls([]);
       }
 
       // Load products for static bundles
@@ -148,6 +189,7 @@ export function useBundleForm(existingBundle, allProducts) {
           discountType: p.discountType || "percent",
           suggestions: [],
           loading: false,
+          selectedOptionNames: Array.isArray(p.selectedOptionNames) ? p.selectedOptionNames : [],
         }));
         
         // Ensure minimum 2 products
@@ -160,6 +202,7 @@ export function useBundleForm(existingBundle, allProducts) {
             discountType: "percent",
             suggestions: [],
             loading: false,
+            selectedOptionNames: [],
           });
         }
         
@@ -205,6 +248,8 @@ export function useBundleForm(existingBundle, allProducts) {
     selectedGiftId, setSelectedGiftId,
     freeGift, setFreeGift,
     products, setProducts,
+    selectedBundleOptionKeys, setSelectedBundleOptionKeys,
+    bundleImageUrls, setBundleImageUrls,
     // Color state
     cardBg, setCardBg,
     cardBorder, setCardBorder,
@@ -219,6 +264,8 @@ export function useBundleForm(existingBundle, allProducts) {
     productDiscountColor, setProductDiscountColor,
     productDiscountBg, setProductDiscountBg,
     productDiscountPriceColor, setProductDiscountPriceColor,
+    freeShippingCardBg, setFreeShippingCardBg,
+    freeShippingLabelColor, setFreeShippingLabelColor,
     freeGiftLabelColor, setFreeGiftLabelColor,
     freeGiftCardBg, setFreeGiftCardBg,
     freeGiftCardBorder, setFreeGiftCardBorder,

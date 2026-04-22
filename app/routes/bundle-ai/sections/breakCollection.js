@@ -71,11 +71,33 @@ export async function generateBreakCollectionHTML(request, shop, breakCollection
                       <span class="status-badge" style="background-color: ${breakColors.bundleLabelBg}; color: ${breakColors.bundleLabelColor};">${breakItem.status || 'Unknown'}</span>
                     </div>
                     
-                    ${breakItem.freeShippingEnabled ? `
-                      <div class="free-shipping-banner" style="background-color: ${breakColors.freeShippingCardBg}; color: ${breakColors.freeShippingLabelColor};">
-                        🚚💨 Free Shipping
-                      </div>
-                    ` : ''}
+                                ${breakItem.freeShipping ? `
+  <div class="free-shipping-banner"
+       style="display:flex;
+              align-items:center;
+              justify-content:center;
+              margin-left:-12px;
+              margin-right:-12px;
+              gap:6px;
+              background-color:${breakColors.freeShippingCardBg};
+              color:${breakColors.freeShippingLabelColor};
+              padding:0px 10px;">
+
+    <span>Free Shipping</span>
+
+    <svg 
+      xmlns="http://www.w3.org/2000/svg" 
+      viewBox="0 0 16 16" 
+      width="16" 
+      height="16" 
+      fill="currentColor">
+      <path fill-rule="evenodd" 
+        d="M2 3.25a.75.75 0 0 1 .75-.75h6.991c1.228 0 2.307.814 2.645 1.995l.427 1.494a.25.25 0 0 0 .18.173l1.681.421A1.75 1.75 0 0 1 16 8.276v1.219c0 .71-.424 1.323-1.032 1.597.021.13.032.266.032.403a2.5 2.5 0 1 1-4.988-.25H6.988c.008.082.012.165.012.25a2.5 2.5 0 1 1-4.792-1H1.75a.75.75 0 0 1 0-1.5h2.5c.03 0 .059.002.088.005a2.49 2.49 0 0 1 1.947.745h4.43a2.5 2.5 0 0 1 1.785-.75c.698 0 1.33.286 1.783.748a.25.25 0 0 0 .217-.248v-1.22a.25.25 0 0 0-.19-.242l-1.682-.42a1.75 1.75 0 0 1-1.258-1.217l-.427-1.494a1.25 1.25 0 0 0-1.202-.907H2.75a.75.75 0 0 1-.75-.75zm2.5 9.25a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2"/>
+      <path d="M1.25 6a.75.75 0 0 0 0 1.5h5a.75.75 0 0 0 0-1.5z"/>
+    </svg>
+
+  </div>
+` : ''}   
                     
                     <div class="products-section">
                       <h5>Products (${breakItem.products?.length || 0})</h5>
@@ -94,6 +116,7 @@ export async function generateBreakCollectionHTML(request, shop, breakCollection
                             ` : ''}
                             
                             ${product.quantities && product.quantities.length > 0 ? `
+                            
                               <div class="quantity-offer" style="background-color: ${breakColors.productDiscountBg};">
                                 <div class="offer-header">
                                   <span style="color: ${breakColors.productLabelColor};">Buy ${product.quantities[0].quantity}, save ${product.quantities[0].discountType === 'percent' ? `${product.quantities[0].discount}%` : `$${product.quantities[0].discount}`}</span>

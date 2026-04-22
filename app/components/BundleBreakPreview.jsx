@@ -3,7 +3,7 @@ import { Text, Card, BlockStack, Box, InlineStack, Badge } from "@shopify/polari
 import { useState, useEffect } from "react";
 import { BundlePreview } from "./BreakForm/BundlePreview";
 
-export default function BundleBreakPreview({ bundle, getProduct }) {
+export default function BundleBreakPreview({ bundle, getProduct, currency = 'USD' }) {
   const [loading, setLoading] = useState(false);
   const [productData, setProductData] = useState([]);
 
@@ -131,11 +131,13 @@ export default function BundleBreakPreview({ bundle, getProduct }) {
     <BlockStack>
       {!loading && transformedProducts.length > 0 && (
           <BundlePreview
+            currency={currency}
             title={bundle.title}
             freeShippingEnabled={bundle.freeShipping}
             subscribeEnabled={bundle.subscribeEnabled}
             percentSavings={bundle.percentSavings}
             labelOption={bundle.labelOption}
+            customLabel={bundle.customLabel || ""}
             cardBg={colors.cardBg}
             cardBorder={colors.cardBorder}
             titleColor={colors.titleColor}
@@ -197,7 +199,9 @@ export default function BundleBreakPreview({ bundle, getProduct }) {
               <span style={{ color: "#666", fontWeight: "500" }}>Loading Bundle Preview...</span>
             </Text>
           </BlockStack>
+     
         </Box>
+
       )}
     </BlockStack>
   );

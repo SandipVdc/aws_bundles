@@ -13,21 +13,16 @@ automatically_update_urls_on_dev = true
 api_version = "2025-04"
 
   [[webhooks.subscriptions]]
-  topics = [ "app/scopes_update" ]
-  uri = "/webhooks/app/scopes_update"
-
-  [[webhooks.subscriptions]]
   topics = [ "app/uninstalled" ]
   uri = "/webhooks/app/uninstalled"
 
+  [[webhooks.subscriptions]]
+  topics = [ "app/scopes_update" ]
+  uri = "/webhooks/app/scopes_update"
+
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "write_products"
-
-[app_proxy]
-url = "https://position-continue-opinion-widescreen.trycloudflare.com/bundle-ai"
-subpath = "bundle-ai"
-prefix = "apps"
+scopes = "read_all_orders,read_checkouts,read_customers,read_discounts,read_files,read_inventory,read_locations,read_orders,read_own_subscription_contracts,read_products,read_publications,write_checkouts,write_customers,write_discounts,write_files,write_inventory,write_orders,write_own_subscription_contracts,write_products,write_publications"
 
 [auth]
 redirect_urls = [
@@ -35,6 +30,11 @@ redirect_urls = [
   "https://position-continue-opinion-widescreen.trycloudflare.com/auth/shopify/callback",
   "https://position-continue-opinion-widescreen.trycloudflare.com/api/auth/callback"
 ]
+
+[app_proxy]
+url = "https://position-continue-opinion-widescreen.trycloudflare.com/bundle-ai"
+subpath = "bundle-ai"
+prefix = "apps"
 
 [pos]
 embedded = false

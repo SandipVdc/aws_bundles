@@ -1,25 +1,39 @@
 export const fetchProductSuggestions = async (query, allProducts) => {
-    if (!query || query.length < 3) return [];
+  //   if (!query || query.length < 3) return [];
     
-    try {
-      const allProductsdata =  allProducts
-        .filter((p) => p.title.toLowerCase().includes(query.toLowerCase()))
-        .slice(0, 10)
-        .map((p) => ({ id: p.id, title: p.title }));
-      return allProductsdata;
-    } catch (error) {
-      console.error("Failed to fetch products:", error);
-      return [];
-    }
-  };
+  //   try {
+  //     const allProductsdata =  allProducts
+
+  //       .filter((p) => p.title.toLowerCase().includes(query.toLowerCase()))
+  //       .slice(0, 10)
+  //       .map((p) => ({ id: p.id, title: p.title }));
+  //     return allProductsdata;
+  //   } catch (error) {
+  //     console.error("Failed to fetch products:", error);
+  //     return [];
+  //   }
+  // };
+    if (!query || query.length < 3) return [];
   
-  export const createFormData = (formState) => {
+  try {
+    const allProductsdata = allProducts
+      .filter((p) => p.available !== false) // ✅ out of stock exclude
+      .filter((p) => p.title.toLowerCase().includes(query.toLowerCase()))
+      .slice(0, 10)
+      .map((p) => ({ id: p.id, title: p.title }));
+    return allProductsdata;
+  } catch (error) {
+    console.error("Failed to fetch products:", error);
+    return [];
+  }
+  };  
+  export const createFormData = (formState, shop) => {
     const formData = new FormData();
-    const shop = 'bundle-ai.myshopify.com';
+    const shopVal = shop || '';
     
     // Basic fields
     formData.append("id", 1);
-    formData.append("shop", shop);
+    formData.append("shop", shopVal);
     formData.append("title", formState.formTitle);
     formData.append("subtitle", formState.subtitle);
     formData.append("status", formState.status);
@@ -55,6 +69,7 @@ export const fetchProductSuggestions = async (query, allProducts) => {
       'cardBg', 'cardBorder', 'titleColor', 'subtitleColor', 
       'productCardBg', 'productCardBorder', 'productLabelColor', 'productPriceColor',
       'productDiscountColor', 'productDiscountBg', 'productDiscountPriceColor',
+      'freeShippingCardBg', 'freeShippingLabelColor',
       'freeGiftLabelColor', 'freeGiftCardBg', 'freeGiftCardBorder',
       'buttonLabelColor', 'buttonBgLabelColor', 'bundleLabelBg', 'bundleLabelColor'
     ];
@@ -68,7 +83,9 @@ export const fetchProductSuggestions = async (query, allProducts) => {
     // Products and selected items
     formData.append("products", JSON.stringify(formState.products));
     formData.append("selectedItems", JSON.stringify(formState.selectedItems));
-    
+    formData.append("selectedBundleOptionKeys", JSON.stringify(formState.selectedBundleOptionKeys || []));
+    formData.append("bundleImageUrls", JSON.stringify(formState.bundleImageUrls || []));
+
     return formData;
   };
   

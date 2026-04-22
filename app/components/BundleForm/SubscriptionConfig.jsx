@@ -45,7 +45,7 @@ export function SubscriptionConfig({
               suffix="%"
               min="0"
               max="50"
-              helpText="Additional discount for customers who subscribe"
+              helpText="Discount applied to the bundle product when customers subscribe (via Selling Plan and Subscription Contract API)"
             />
           )}
         </FormLayout>

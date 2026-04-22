@@ -1,0 +1,20 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "059f3f093e67172e3c7d5bcb35181041"
+name = "Bundles Curato AI"
+application_url = "https://example.com"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+include_config_on_deploy = true
+
+[webhooks]
+api_version = "2026-07"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_all_orders,read_checkouts,read_customers,read_discounts,read_files,read_inventory,read_locations,read_orders,read_own_subscription_contracts,read_products,read_publications,write_checkouts,write_customers,write_discounts,write_files,write_inventory,write_orders,write_own_subscription_contracts,write_products,write_publications"
+
+[auth]
+redirect_urls = [ "https://example.com/api/auth" ]

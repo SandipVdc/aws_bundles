@@ -1,11 +1,10 @@
 // app/utils/breakCollectionFormHelpers.js
 
-export const createBreakCollectionFormData = (formState) => {
+export const createBreakCollectionFormData = (formState, shop) => {
   const formData = new FormData();
-  const shop = 'bundle-ai.myshopify.com';
-  
+  const shopVal = shop || '';
   // Basic fields
-  formData.append("shop", shop);
+  formData.append("shop", shopVal);
   formData.append("title", formState.title);
   formData.append("name", formState.name);
   formData.append("headerText", formState.headerText);

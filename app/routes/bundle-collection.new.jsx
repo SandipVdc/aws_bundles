@@ -1,13 +1,34 @@
-// app/routes/bundle.$title.jsx
+// app/routes/bundle-collection.new.jsx
 import { useParams, useLoaderData } from "@remix-run/react";
 import { json } from "@remix-run/node";
 import BundleCollectionForm from "../components/BundleCollectionForm";
 import prisma from "../db.server.js";
 import shopify from "../shopify.server";
+import {
+  computeRevenueByBundleAndBreakIdsThisUtcMonth,
+  loadShopCollectionsForOrderMetrics,
+} from "../utils/orderMetrics.server.js";
+
+/** Remove bundle collections that have no bundles linked anymore. */
+async function deleteOrphanBundleCollections(shop) {
+  const result = await prisma.bundleCollection.deleteMany({
+    where: {
+      shop,
+      bundles: { none: {} },
+    },
+  });
+  if (result.count > 0) {
+    console.log(`deleteOrphanBundleCollections(new): removed ${result.count} empty bundle collection(s) for shop ${shop}`);
+  }
+}
 
 export async function loader({ request }) {
   try {
-    const { admin } = await shopify.authenticate.admin(request);
+    const { admin, session } = await shopify.authenticate.admin(request);
+    const shop = session?.shop;
+    if (!shop) {
+      throw new Response("Shop not found", { status: 401 });
+    }
     let getProduct = null;
     
     try {
@@ -107,6 +128,7 @@ export async function loader({ request }) {
     
     // Fetch all bundles from the database with products and complete data
     const bundles = await prisma.bundle.findMany({
+      where: { shop },
       include: {
         products: true
       },
@@ -115,17 +137,138 @@ export async function loader({ request }) {
       }
     });
 
+    // Table: only show AI bundles that are fully created (Shopify product exists). Pending AI rows stay in DB until background job finishes.
+    const bundlesForTable = (bundles || []).filter(
+      (b) =>
+        b.bundleType !== "ai" ||
+        (b.shopifyBundleProductId != null && String(b.shopifyBundleProductId).trim() !== "")
+    );
+
+    // Fetch Bundle AI product images from Shopify (bundleAiProduct may not have images stored)
+    let enrichedGetProduct = getProduct || [];
+    try {
+      const bundleAiProductIds = new Set();
+      (bundles || []).forEach((b) => {
+        if (b.bundleType !== 'ai' || !b.bundleAiProduct) return;
+        const raw = b.bundleAiProduct;
+        const list = Array.isArray(raw) ? raw : (typeof raw === 'string' ? JSON.parse(raw || '[]') : []);
+        (Array.isArray(list) ? list : []).forEach((p) => {
+          const id = p.id || p.shopifyId || p.productId;
+          if (id) bundleAiProductIds.add(String(id).startsWith('gid://') ? id : `gid://shopify/Product/${id}`);
+        });
+      });
+      const existingIds = new Set((getProduct || []).map((p) => p.id));
+      const idsToFetch = [...bundleAiProductIds].filter((id) => !existingIds.has(id));
+      if (idsToFetch.length > 0 && admin) {
+        const nodesQuery = `
+          query GetProductsByIds($ids: [ID!]!) {
+            nodes(ids: $ids) {
+              id
+              ... on Product {
+                title
+                handle
+                status
+                images(first: 5) {
+                  nodes { url altText width height }
+                }
+                variants(first: 10) {
+                  nodes {
+                    id
+                    title
+                    availableForSale
+                    price
+                    compareAtPrice
+                    selectedOptions { name value }
+                  }
+                }
+                options { name values }
+              }
+            }
+          }
+        `;
+        const nodesResp = await admin.graphql(nodesQuery, { variables: { ids: idsToFetch } });
+        const nodesData = (await nodesResp.json())?.data?.nodes || [];
+        nodesData.forEach((node) => {
+          if (!node?.id || existingIds.has(node.id)) return;
+          const images = node.images?.nodes || [];
+          const variants = node.variants?.nodes || [];
+          const v0 = variants[0] || {};
+          enrichedGetProduct = [
+            ...enrichedGetProduct,
+            {
+              id: node.id,
+              title: node.title,
+              handle: node.handle,
+              status: node.status,
+              primaryImage: images[0]?.url || "https://cdn.shopify.com/s/files/1/0757/9955/files/placeholder-images-product-1_large.png",
+              images: images.map((img) => ({ url: img.url, altText: img.altText, width: img.width, height: img.height })),
+              variants: variants.map((v) => ({
+                id: v.id,
+                title: v.title,
+                availableForSale: v.availableForSale,
+                price: v.price || "0.00",
+                compareAtPrice: v.compareAtPrice || null,
+                selectedOptions: v.selectedOptions || [],
+              })),
+              price: v0.price || "0.00",
+              compareAtPrice: v0.compareAtPrice || null,
+            },
+          ];
+          existingIds.add(node.id);
+        });
+      }
+    } catch (imgErr) {
+      console.warn('Could not fetch Bundle AI product images:', imgErr);
+    }
+
+    // Fetch shop currency for preview
+    let shopCurrency = 'USD';
+    try {
+      const shopResp = await admin.graphql(`query { shop { currencyCode } }`);
+      const shopData = await shopResp.json();
+      shopCurrency = shopData?.data?.shop?.currencyCode || 'USD';
+    } catch (e) {
+      console.warn('Could not fetch shop currency:', e);
+    }
+
+    const formatMoney = (value) => new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: shopCurrency || 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(value || 0));
+
+    let revenueByBundleId = {};
+    let conversionsByBundleId = {};
+    try {
+      const { bundleCollections, breakCollections } =
+        await loadShopCollectionsForOrderMetrics(prisma, shop);
+      const monthRev = await computeRevenueByBundleAndBreakIdsThisUtcMonth(
+        admin,
+        bundleCollections,
+        breakCollections,
+      );
+      revenueByBundleId = monthRev.revenueByBundleId || {};
+      conversionsByBundleId = monthRev.conversionsByBundleId || {};
+    } catch (e) {
+      console.error('Error calculating monthly bundle metrics (new):', e);
+    }
 
     // Transform the data to match the expected format with complete bundle data
-    const transformedBundles = bundles.map((bundle, index) => ({
+    const transformedBundles = bundlesForTable.map((bundle, index) => ({
       order: index + 1,
       title: bundle.title,
       subtitle: bundle.subtitle,
       status: bundle.status,
       type: bundle.bundleType === 'static' ? 'Static' : 'AI',
       bundleType: bundle.bundleType,
-      conversion: 0, // This would need to be calculated from analytics data
-      revenue: "$0", // This would need to be calculated from analytics data
+      conversion:
+        conversionsByBundleId[bundle.id] ??
+        conversionsByBundleId[String(bundle.id)] ??
+        0,
+      revenue: formatMoney(
+        revenueByBundleId[bundle.id] ?? revenueByBundleId[String(bundle.id)] ?? 0,
+      ),
       id: bundle.id,
       // Include all bundle data for the preview
       labelOption: bundle.labelOption,
@@ -142,13 +285,14 @@ export async function loader({ request }) {
       placement: bundle.placement,
       selectedItems: bundle.selectedItems,
       aiStrategies: bundle.aiStrategies,
+      bundleAiProduct: bundle.bundleAiProduct, // AI bundle created products for preview
       startDate: bundle.startDate,
       endDate: bundle.endDate,
       customLabel: bundle.customLabel,
       freeShipping: bundle.freeShipping
     }));
 
-    return json({ bundles: transformedBundles, getProduct });
+    return json({ bundles: transformedBundles, getProduct: enrichedGetProduct, shopCurrency });
   } catch (error) {
     console.error("Error in loader:", error);
     return json({ bundles: [], getProduct: [] });
@@ -159,6 +303,11 @@ export const action = async ({ request, params }) => {
   console.log('=== BUNDLE COLLECTION ACTION FUNCTION CALLED ===');
   console.log('Action params:', params);
   try {
+    const { admin, session } = await shopify.authenticate.admin(request);
+    const shop = session?.shop;
+    if (!shop) {
+      return json({ error: "Shop not found" }, { status: 401 });
+    }
     const formData = await request.formData();
     const method = request.method;
     console.log('Action method:', method);
@@ -207,6 +356,7 @@ export const action = async ({ request, params }) => {
         if (selectedItemsJson) {
           try {
             selectedItems = JSON.parse(selectedItemsJson);
+            console.log('Parsed selectedItems:', selectedItems);
           } catch (parseError) {
             console.error('Error parsing selectedItems:', parseError);
             return json({ 
@@ -216,14 +366,35 @@ export const action = async ({ request, params }) => {
           }
         }
 
+        // Ensure selectedItems is stored properly - normalize the format
+        // ResourcePicker returns objects with {id: "gid://..."}, we need to store them as-is
+        const normalizedSelectedItems = Array.isArray(selectedItems) 
+          ? selectedItems.map(item => {
+              // If it's already an object with id, keep it
+              if (typeof item === 'object' && item !== null && item.id) {
+                return item;
+              }
+              // If it's a string, convert to object with id
+              if (typeof item === 'string') {
+                return { id: item };
+              }
+              return item;
+            })
+          : [];
+
+        console.log('Normalized selectedItems:', normalizedSelectedItems);
+        console.log('Placement:', formData.get("placement"));
+
         const bundleCollectionData = {
-          shop: 'bundle-ai.myshopify.com',
+          shop,
           title: formData.get("title"),
           name: formData.get("name"),
           headerText: formData.get("headerText"),
           placement: formData.get("placement") || "selectedProducts",
-          selectedItems: selectedItems
+          selectedItems: normalizedSelectedItems.length > 0 ? normalizedSelectedItems : null
         };
+        
+        console.log('BundleCollection data to be saved:', bundleCollectionData);
         
         // Validate that at least one bundle is selected
         if (!selectedBundles || selectedBundles.length === 0) {
@@ -232,28 +403,35 @@ export const action = async ({ request, params }) => {
             message: "At least one bundle must be selected" 
           }, { status: 400 });
         }
+
+        // Validate selectedItems based on placement
+        const placement = formData.get("placement") || "selectedProducts";
+        if (placement === "selectedProducts" || placement === "selectedCollections" || placement === "allButSelected") {
+          if (!normalizedSelectedItems || normalizedSelectedItems.length === 0) {
+            return json({ 
+              success: false, 
+              message: `Please select at least one ${placement === "selectedCollections" ? "collection" : "product"} for this placement option` 
+            }, { status: 400 });
+          }
+        }
         
         // Create new bundle collection
         const createdBundleCollection = await prisma.bundleCollection.create({
           data: bundleCollectionData,
         });
         
-        // Connect selected bundles to the new collection using direct relationship
-        if (selectedBundles.length > 0) {
-          for (let i = 0; i < selectedBundles.length; i++) {
-            const bundleItem = selectedBundles[i];
-            if (bundleItem.id) {
-              await prisma.bundle.update({
-                where: {
-                  id: parseInt(bundleItem.id)
-                },
-                data: {
-                  bundleCollectionID: createdBundleCollection.id
-                }
-              });
-            }
-          }
+        // Connect selected bundles in one updateMany instead of N updates
+        const selectedBundleIds = selectedBundles
+          .filter((b) => b.id)
+          .map((b) => parseInt(b.id));
+        if (selectedBundleIds.length > 0) {
+          await prisma.bundle.updateMany({
+            where: { id: { in: selectedBundleIds } },
+            data: { bundleCollectionID: createdBundleCollection.id },
+          });
         }
+        
+        await deleteOrphanBundleCollections(shop);
         
         return json({
           success: true,
@@ -287,6 +465,8 @@ export const action = async ({ request, params }) => {
 
 export default function EditBundleCollection() {
   const { title } = useParams();
-  const { bundles, getProduct } = useLoaderData();
-  return <BundleCollectionForm isEdit={false} initialTitle={title} bundles={bundles} getProduct={getProduct} />;
+  const { bundles, getProduct, shopCurrency = 'USD' } = useLoaderData();
+  return (
+    <BundleCollectionForm isEdit={false} initialTitle={title} bundles={bundles} getProduct={getProduct} shopCurrency={shopCurrency} />
+  );
 }

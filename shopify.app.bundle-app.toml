@@ -1,0 +1,23 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "c3430e387322790433a7e1c85dddea44"
+name = "Bundle App"
+application_url = "https://5776eecf9d75.ngrok-free.app/php81/bundles-curato-ai/PHP"
+embedded = true
+handle = "bundle-app-225"
+
+[webhooks]
+api_version = "2026-07"
+
+[auth]
+redirect_urls = [
+  "https://5776eecf9d75.ngrok-free.app/php81/bundles-curato-ai/PHP",
+  "https://5776eecf9d75.ngrok-free.app/php81/bundles-curato-ai/PHP/install.php",
+  "https://5776eecf9d75.ngrok-free.app/php81/bundles-curato-ai/PHP/token.php"
+]
+
+[pos]
+embedded = false
+
+[app_preferences]
+url = "https://5fca304adc50.ngrok-free.app/"

@@ -25,6 +25,16 @@ model Session {
   emailVerified Boolean?  @default(false)
 }
 
+model ShopPlan {
+  id          Int       @id @default(autoincrement())
+  shop        String    @unique
+  plan        String    @default("free")  // "free" | "pro"
+  trialEndsAt DateTime? // 14-day trial end date for Pro
+  chargeId    String?   // Shopify recurring application charge ID
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
 model AIBundleSettings {
   id         Int      @id @default(autoincrement())
   shop       String   @unique
@@ -38,44 +48,50 @@ model AIBundleSettings {
 }
 
 model Bundle {
-  id               Int             @id @default(autoincrement())
-  shop             String
-  title            String
-  subtitle         String?
-  status           String          @default("Active")
-  startDate        DateTime?
-  endDate          DateTime?
-  bundleType       String
-  labelOption      String?
-  customLabel      String?
-  freeShipping     Boolean         @default(false)
-  freeGiftEnabled  Boolean         @default(false)
-  freeGiftId       String?
-  subscribeEnabled Boolean         @default(false)
-  percentSavings   Float?
-  placement        String?
-  selectedItems    Json?
-  maxBundles       Int?
-  discount2        Float?
-  discount3        Float?
-  discount4        Float?
-  aiStrategies     String?
-  colorSettings    Json?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  products         BundleProduct[]
-  bundleCollectionID Int?
-  bundleCollection BundleCollection? @relation(fields: [bundleCollectionID], references: [id], onDelete: Cascade)
+  id                     Int               @id @default(autoincrement())
+  shop                   String
+  title                  String
+  subtitle               String?
+  status                 String            @default("Active")
+  startDate              DateTime?
+  endDate                DateTime?
+  bundleType             String
+  labelOption            String?
+  customLabel            String?
+  freeShipping           Boolean           @default(false)
+  freeGiftEnabled        Boolean           @default(false)
+  freeGiftId             String?
+  subscribeEnabled       Boolean           @default(false)
+  percentSavings         Float?
+  placement              String?
+  selectedItems          Json?
+  maxBundles             Int?
+  discount2              Float?
+  discount3              Float?
+  discount4              Float?
+  aiStrategies           String?
+  bundleAiProduct        Json?
+  colorSettings          Json?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+  bundleCollectionID     Int?
+  shopifyBundleProductId String?           @unique
+  shopifyBundleProductVariantIds Json?
+  selectedBundleOptionKeys Json?           // bundle-level: max 3 option keys e.g. ["Product A - Size", "Product B - Color"]
+  bundleImageUrls         Json?           // URLs for bundle product images (media picker)
+  bundleCollection       BundleCollection? @relation(fields: [bundleCollectionID], references: [id], onDelete: Cascade)
+  products               BundleProduct[]
 }
 
 model BundleProduct {
-  id           Int    @id @default(autoincrement())
-  bundleId     Int
-  shopifyId    String
-  name         String
-  discount     Float
-  discountType String
-  bundle       Bundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  id                  Int     @id @default(autoincrement())
+  bundleId            Int
+  shopifyId           String
+  name                String
+  discount            Float
+  discountType        String
+  selectedOptionNames Json?   // max 3 option names to use for variants (e.g. ["Size", "Color", "Material"])
+  bundle              Bundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
 }
 
 model BundleStatic {
@@ -94,23 +110,28 @@ model BundleStatic {
 }
 
 model Break {
-  id                Int              @id @default(autoincrement())
-  shop              String
-  title             String
-  status            String           @default("Active")
-  startDate         DateTime?
-  endDate           DateTime?
-  labelOption       String?
-  customLabel       String?
-  freeShipping      Boolean          @default(false)
-  subscribeEnabled  Boolean          @default(false)
-  percentSavings    Float?
-  colorSettings     Json?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-  breakCollectionId Int?
-  breakCollection   BreakCollection? @relation(fields: [breakCollectionId], references: [id], onDelete: Cascade)
-  products          BreakProduct[]
+  id                    Int              @id @default(autoincrement())
+  shop                  String
+  title                 String
+  status                String           @default("Active")
+  startDate             DateTime?
+  endDate               DateTime?
+  labelOption           String?
+  customLabel           String?
+  freeShipping          Boolean          @default(false)
+  subscribeEnabled      Boolean          @default(false)
+  percentSavings        Float?
+  colorSettings         Json?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  breakCollectionId     Int?
+  shopifyBreakProductId String?          @unique
+  shopifyBundleProductVariant String?
+  shopifyBundleProductVariantIds  Json?
+  selectedVariantOptions Json?
+  imageUrls               Json?           // URLs for break product images (media picker)
+  breakCollection       BreakCollection? @relation(fields: [breakCollectionId], references: [id], onDelete: Cascade)
+  products              BreakProduct[]
 }
 
 model BreakProduct {
@@ -154,6 +175,5 @@ model BundleCollection {
   selectedItems Json?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
-  bundles       Bundle[] 
+  bundles       Bundle[]
 }
-

@@ -10,26 +10,26 @@ import {
   import { useState } from "react";
   
   const colorFields = [
-    { key: "cardBg", label: "Bundle Bg Color" },
+    { key: "cardBg", label: "Bundle Background Color" },
     { key: "cardBorder", label: "Bundle Border Color"},
 
     { key: "titleColor", label: "Heading Color" },
-    { key: "bundleLabelBg", label: "Bundle Lable BG Color" },
+    { key: "bundleLabelBg", label: "Bundle Label Background Color" },
 
-    { key: "bundleLabelColor", label: "Bundle Lable Color" },
-    { key: "productCardBg", label: "Product Bundle Bg Color" },
+    { key: "bundleLabelColor", label: "Bundle Label Color" },
+    { key: "productCardBg", label: "Product Bundle Background Color" },
     { key: "productCardBorder", label: "Product Bundle Border Color" },
-    { key: "productLabelColor", label: "Product Lable Color" },
+    { key: "productLabelColor", label: "Product Label Color" },
     { key: "productPriceColor", label: "Product Price Color" },
 
     { key: "productDiscountColor", label: "Product Discount Color" },
-    { key: "productDiscountBg", label: "Product Discount Bg Color" },
+    { key: "productDiscountBg", label: "Product Discount Background Color" },
 
     { key: "freeShippingLabelColor", label: "Free Shipping Label Color" },
-    { key: "freeShippingCardBg", label: "Free Shipping Card BG Color" },
+    { key: "freeShippingCardBg", label: "Free Shipping Card Background Color" },
 
-    { key: "buttonLabelColor", label: "Button Lable Color" },
-    { key: "buttonBgLabelColor", label: "Button Bg Lable Color" },
+    { key: "buttonLabelColor", label: "Button Label Color" },
+    { key: "buttonBgLabelColor", label: "Button Background Label Color" },
   ];
   
   const presets = [
@@ -269,8 +269,8 @@ import {
 
     return (
       <Card title="Colors" padding="400">
-        <BlockStack gap="400">
-          <Text>Presets</Text>
+        <InlineStack gap="400">
+         {/* <Text>Presets</Text>
           <InlineStack gap="300">
             {presets.map((preset) => (
               <Box
@@ -288,7 +288,7 @@ import {
                 }}
                 />
             ))}
-          </InlineStack>
+          </InlineStack>*/}
 
           {colorFields
             .filter(({ key }) => {
@@ -319,7 +319,7 @@ import {
                 </BlockStack>
               );
             })}
-        </BlockStack>
+        </InlineStack>
       </Card>
     );
   }

@@ -10,10 +10,13 @@ import {
 } from "@shopify/polaris";
 import { BreakProductItem } from "./BreakProductItem";
 import { ShimmerBox } from "../skeleton/ShimmerSkeleton";
+import plusImage from "../../routes/bundle-ai/assets/Plus2x.png";
 
 export function BundlePreview({
+  currency = 'USD',
   title,
   labelOption,
+  customLabel = "",
   products,
   getProductById,
   subscribeEnabled,
@@ -47,7 +50,7 @@ export function BundlePreview({
   ];
 
   const getLabelText = (value) =>
-    labelOptions.find((opt) => opt.value === value)?.label || null;
+    value === "custom" ? (customLabel?.trim() || "Custom") : (labelOptions.find((opt) => opt.value === value)?.label || null);
 
   const fetchProductDetails = async () => {
     if (!products?.length) {
@@ -234,14 +237,15 @@ export function BundlePreview({
   return (
     <div style={{ 
       backgroundColor: cardBg,
-      border: `1px solid ${cardBorder || '#e1e3e5'}`,
+      border: `1px solid black`,
       borderRadius: '8px',
-      padding: '16px',
+      padding: '10px',
       boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
       width: '100%'
     }}>
-      <div style={{ position: "relative", display: "inline-block" }}>
-        {labelOption !== "custom" && labelOption !== "bundle" && (
+      <div style={{ position: "relative"}}>
+        
+        {/* {labelOption !== "bundle" && (labelOption !== "custom" || customLabel?.trim()) && (
           <div
             style={{
               position: "absolute",
@@ -258,11 +262,82 @@ export function BundlePreview({
           >
             {getLabelText(labelOption)}
           </div>
-        )}
+        )} */}
+        {labelOption !== "bundle" && (labelOption !== "custom" || customLabel?.trim()) && (
+      <div style={{ position: "absolute", top: "-25px", right: "0px", display: "flex", alignItems: "flex-start" }}>
+        
+        {/* Left Triangle */}
+        <div
+          style={{
+            width: 0,
+            height: 0,
+            borderTop: `15px solid transparent`,
+            borderBottom: "0px solid transparent",
+            borderRight: `8px solid black`,
+          }}
+        />
+
+        {/* Label */}
+        <div
+          style={{
+            backgroundColor: bundleLabelBg,
+            color: bundleLabelColor,
+            padding: "4px 8px",
+            fontSize: "12px",
+            borderRadius: "2px",
+            fontWeight: "bold",
+            lineHeight: "16px",
+            zIndex: 1,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {getLabelText(labelOption)}
+        </div>
+
+     
+
+      </div>
+    )}
 
         <BlockStack gap="400" padding="400">
-          {/* Header */}
+          {/* Header
           <BlockStack gap="100">
+          {freeShippingEnabled && (
+            
+            <Box style={{backgroundColor: freeShippingCardBg, padding: "4px 8px", borderRadius: "2px"}} padding="100" borderRadius="100">
+            <InlineStack align="center" blockAlign="center">
+            <Text variant="headingMd" tone="strong">
+  <span
+    style={{
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "6px",      
+      color: freeShippingLabelColor
+    }}
+  >
+    Free Shipping
+
+    <span style={{ transform: "scaleX(1)", display: "inline-flex" }}>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 16 16"
+        width="18"
+        height="18"
+        fill="currentColor"
+      >
+        <path
+          fillRule="evenodd"
+          d="M2 3.25a.75.75 0 0 1 .75-.75h6.991c1.228 0 2.307.814 2.645 1.995l.427 1.494a.25.25 0 0 0 .18.173l1.681.421A1.75 1.75 0 0 1 16 8.276v1.219c0 .71-.424 1.323-1.032 1.597.021.13.032.266.032.403a2.5 2.5 0 1 1-4.988-.25H6.988c.008.082.012.165.012.25a2.5 2.5 0 1 1-4.792-1H1.75a.75.75 0 0 1 0-1.5h2.5c.03 0 .059.002.088.005a2.49 2.49 0 0 1 1.947.745h4.43a2.5 2.5 0 0 1 1.785-.75c.698 0 1.33.286 1.783.748a.25.25 0 0 0 .217-.248v-1.22a.25.25 0 0 0-.19-.242l-1.682-.42a1.75 1.75 0 0 1-1.258-1.217l-.427-1.494a1.25 1.25 0 0 0-1.202-.907H2.75a.75.75 0 0 1-.75-.75zm2.5 9.25a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2"
+        />
+        <path d="M1.25 6a.75.75 0 0 0 0 1.5h5a.75.75 0 0 0 0-1.5z" />
+      </svg>
+    </span>
+
+  </span>
+</Text>
+            </InlineStack>
+            </Box>
+          )}
           {loading ? (
             <ShimmerBox width="50%" height="32px" borderRadius="6px" />
           ) : title ? (
@@ -271,17 +346,123 @@ export function BundlePreview({
             </Text>
           ) :  <ShimmerBox width="50%" height="30px" borderRadius="6px" />}
           
-          </BlockStack>
-          
+          </BlockStack> */}
+          {/* Header */}
+          {/* Break Header Row */}
+{productDetails.length > 0 && productDetails[0]?.quantities?.length > 0 && (() => {
+  const qty = productDetails[0].quantities[0];
+
+  return (
+    <Box >
+      <InlineStack align="space-between">
+        <Text variant="headingMd" fontWeight="bold">
+          <span style={{ color: productLabelColor }}>
+            Buy {qty.quantity}, save{" "}
+            {qty.discountType === "percent"
+              ? `${qty.discount}%`
+              : formatPrice(qty.discount, currency)}
+          </span>
+        </Text>
+{/* 
+        <span
+          style={{
+            backgroundColor: productDiscountBg,
+            color: productDiscountColor,
+            padding: "2px 6px",
+            borderRadius: "4px",
+            fontSize: "12px",
+          }}
+        >
+          {qty.discountType === "percent"
+            ? `${qty.discount}% OFF`
+            : `${formatPrice(qty.discount, currency)} OFF`}
+        </span> */}
+      </InlineStack>
+    </Box>
+  );
+})()}
+          <BlockStack gap="100">
           {freeShippingEnabled && (
+            <Box style={{ backgroundColor: freeShippingCardBg, padding: "4px 12px", marginBottom: "12px",marginLeft:"-10px",marginRight:"-10px" }}>
+              <InlineStack align="center" blockAlign="center">
+                <Text variant="headingMd" tone="strong">
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                
+                    color: freeShippingLabelColor
+                  }}
+                >
+                  Free Shipping
+
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 16 16"
+                    width="16"
+                    height="16"
+                    fill="currentColor"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M2 3.25a.75.75 0 0 1 .75-.75h6.991c1.228 0 2.307.814 2.645 1.995l.427 1.494a.25.25 0 0 0 .18.173l1.681.421A1.75 1.75 0 0 1 16 8.276v1.219c0 .71-.424 1.323-1.032 1.597.021.13.032.266.032.403a2.5 2.5 0 1 1-4.988-.25H6.988c.008.082.012.165.012.25a2.5 2.5 0 1 1-4.792-1H1.75a.75.75 0 0 1 0-1.5h2.5c.03 0 .059.002.088.005a2.49 2.49 0 0 1 1.947.745h4.43a2.5 2.5 0 0 1 1.785-.75c.698 0 1.33.286 1.783.748a.25.25 0 0 0 .217-.248v-1.22a.25.25 0 0 0-.19-.242l-1.682-.42a1.75 1.75 0 0 1-1.258-1.217l-.427-1.494a1.25 1.25 0 0 0-1.202-.907H2.75a.75.75 0 0 1-.75-.75zm2.5 9.25a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2"
+                    />
+                    <path d="M1.25 6a.75.75 0 0 0 0 1.5h5a.75.75 0 0 0 0-1.5z" />
+                  </svg>
+                </span>
+                </Text>
+              </InlineStack>
+            </Box>
+          )}
+          {loading ? (
+            <ShimmerBox width="50%" height="32px" borderRadius="6px" />
+          ) : title ? (
+            <Text variant="headingLg" as="h2" tone="strong">
+              <span style={{ color: titleColor }}>{title}</span>
+            </Text>
+          ) :  <ShimmerBox width="50%" height="30px" borderRadius="6px" />}
+
+          
+           
+          </BlockStack>
+          {/* {freeShippingEnabled && (
             
             <Box style={{backgroundColor: freeShippingCardBg, padding: "4px 8px", borderRadius: "2px"}} padding="100" borderRadius="100">
             <InlineStack align="center" blockAlign="center">
-              <Text variant="headingMd" tone="strong"><span style={{color: freeShippingLabelColor}}>Free Shipping <span style={{display: "inline-block", transform: "scaleX(-1)"}}> 🚚💨 </span></span>
-              </Text>
+            <Text variant="headingMd" tone="strong">
+  <span
+    style={{
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "6px",
+      
+      color: freeShippingLabelColor
+    }}
+  >
+    Free Shipping
+
+    <span style={{ transform: "scaleX(1)", display: "inline-flex" }}>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 16 16"
+        width="18"
+        height="18"
+        fill="currentColor"
+      >
+        <path
+          fillRule="evenodd"
+          d="M2 3.25a.75.75 0 0 1 .75-.75h6.991c1.228 0 2.307.814 2.645 1.995l.427 1.494a.25.25 0 0 0 .18.173l1.681.421A1.75 1.75 0 0 1 16 8.276v1.219c0 .71-.424 1.323-1.032 1.597.021.13.032.266.032.403a2.5 2.5 0 1 1-4.988-.25H6.988c.008.082.012.165.012.25a2.5 2.5 0 1 1-4.792-1H1.75a.75.75 0 0 1 0-1.5h2.5c.03 0 .059.002.088.005a2.49 2.49 0 0 1 1.947.745h4.43a2.5 2.5 0 0 1 1.785-.75c.698 0 1.33.286 1.783.748a.25.25 0 0 0 .217-.248v-1.22a.25.25 0 0 0-.19-.242l-1.682-.42a1.75 1.75 0 0 1-1.258-1.217l-.427-1.494a1.25 1.25 0 0 0-1.202-.907H2.75a.75.75 0 0 1-.75-.75zm2.5 9.25a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2"
+        />
+        <path d="M1.25 6a.75.75 0 0 0 0 1.5h5a.75.75 0 0 0 0-1.5z" />
+      </svg>
+    </span>
+
+  </span>
+</Text>
             </InlineStack>
             </Box>
-          )}
+          )} */}
           
           {/* Products Section */}
           {loading ? (
@@ -305,21 +486,16 @@ export function BundlePreview({
                   <div key={detail.id}>
                     {index > 0 && (
                       <Box
-                        width="48px"
-                        height="48px"
-                        borderWidth="050"
-                        background="bg-surface"
-                        padding="200"
-                        shadow="md"
                         style={{
                           display: "flex",
                           justifyContent: "center",
                           alignItems: "center",
                           margin: "0 auto",
-                          paddingBottom: '0.5rem',
+                          marginBottom: '0.5rem'
                         }}
                       >
-                        <svg
+                        <img src={plusImage} alt="plus" width={20} height={20} />
+                        {/* <svg
                           width="20"
                           height="20"
                           viewBox="0 0 20 20"
@@ -333,10 +509,11 @@ export function BundlePreview({
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           />
-                        </svg>
+                        </svg> */}
                       </Box>
                     )}
                     <BreakProductItem
+                      currency={currency}
                       product={product}
                       detail={detail}
                       renderVariantOptions={renderVariantOptions}
@@ -355,12 +532,16 @@ export function BundlePreview({
                     />
                   </div>
                 );
+                
               })}
+
             </BlockStack>
           )}
-          
+         
         </BlockStack>
+
       </div>
+
     </div>
   );
 }

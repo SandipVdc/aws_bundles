@@ -64,13 +64,13 @@ export function AIBundleConfig({
         </Text>
         
         <FormLayout>
-          <Select
+          {/* <Select
             label="Bundle Placement"
             options={placementOptions}
             value={placement}
             onChange={setPlacement}
             helpText="Where the AI bundle recommendations will appear"
-          />
+          /> */}
 
           <Box>
             <Text variant="bodyMd" fontWeight="medium">
@@ -118,54 +118,57 @@ export function AIBundleConfig({
           </Box>
 
           <TextField
-            label="Maximum Bundles to Generate"
+            label="Maximum Bundles to Generate (1-25)"
             type="number"
             value={maxBundles?.toString() || ''}
             onChange={(value) => setMaxBundles(value ? parseInt(value) : null)}
-            placeholder="5"
-            helpText="Limit the number of bundle suggestions (leave empty for unlimited)"
+            // placeholder="4"
+            // helpText="Limit the number of bundle suggestions (leave empty for unlimited)"
             min="1"
-            max="5"
-          />
+            max="25"
+          />  
 
-          <Text variant="headingMd" as="h4">
+          {/* <Text variant="headingMd" as="h4">
             Quantity-Based Discounts
+          </Text> */}
+          <Text variant="headingMd" as="h4">
+          Discounts Based On Bundle Size
           </Text>
 
-          <InlineGrid columns={3} gap="400">
+          
             <TextField
-              label="2 Items Discount (%)"
+              label="Percent discount for 2-item bundles"
               type="number"
               value={discount2?.toString() || ''}
               onChange={(value) => setDiscount2(value ? parseFloat(value) : null)}
-              placeholder="5"
+              // placeholder="5"
               suffix="%"
               min="0"
               max="100"
             />
             
             <TextField
-              label="3 Items Discount (%)"
+              label="Percent discount for 3-item bundles"
               type="number"
               value={discount3?.toString() || ''}
               onChange={(value) => setDiscount3(value ? parseFloat(value) : null)}
-              placeholder="10"
+              // placeholder="10"
               suffix="%"
               min="0"
               max="100"
             />
             
             <TextField
-              label="4+ Items Discount (%)"
+              label="Percent discount for 4-item bundles"
               type="number"
               value={discount4?.toString() || ''}
               onChange={(value) => setDiscount4(value ? parseFloat(value) : null)}
-              placeholder="15"
+              // placeholder="15"
               suffix="%"
               min="0"
               max="100"
             />
-          </InlineGrid>
+
         </FormLayout>
       </BlockStack>
     </Card>

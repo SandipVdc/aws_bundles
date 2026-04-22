@@ -1,39 +1,129 @@
-<div id="proxy-block" data-proxy-path="{{ block.settings.path }}">
-    <p>Loading data…</p>
-  </div>
-  
-  <script>
-    document.addEventListener('DOMContentLoaded', async function() {
-      try {
+{% assign static_bundle_id = block.settings.bundle_id | strip %}
+{% assign cart_iframe_uid = block.id | replace: '/', '-' | replace: ':', '-' | replace: '.', '-' %}
+{% assign proxy_url = '/apps/bundle-ai?title=bundleCollection&context=cart&bundle_id=' | append: static_bundle_id %}
+{% assign block_enabled = block.settings.enable_block %}
 
-        const container = document.querySelector('#proxy-block');
-        const path = container.dataset.proxyPath || 'products';
-  
-        // Call your app proxy (Shopify adds shop/timestamp/signature automatically)
-        const res = await fetch(`/apps/bundle-ai/`);
-        const data = await res.json();
-        console.log(data);
-        debugger;
-        // Render data
-        container.innerHTML = (data?.data?.products?.edges || [])
-          .map(e => `<p>${e.node.title}</p>`)
-          .join("");
-      } catch (err) {
-        console.error("Proxy block error:", err);
+{% if block_enabled and cart %}
+
+  <div
+    class="app-proxy-cart-section"
+    {{ block.shopify_attributes }}
+    data-bundle-cart-instance="{{ cart_iframe_uid }}"
+    data-bundle-id="{{ static_bundle_id }}"
+    id="bundle-cart-container-{{ cart_iframe_uid }}"
+    style="display:none;"
+  >
+    {% if request.design_mode %}
+      <div style="padding:8px 12px;margin-bottom:8px;background:#f1f2f3;border-radius:6px;font-size:12px;color:#444;">
+        Bundle (cart) — theme editor preview (height auto-adjusts on the live storefront)
+      </div>
+    {% endif %}
+    <iframe
+      src="{{ proxy_url }}"
+      class="bundle-cart-iframe"
+      style="width:100%;min-height:{% if request.design_mode %}420px{% else %}280px{% endif %};border:none;display:block;overflow:hidden;"
+      scrolling="no"
+      loading="{% if request.design_mode %}eager{% else %}lazy{% endif %}"
+      data-static-bundle="true"
+      id="bundle-cart-iframe-{{ cart_iframe_uid }}"
+    >
+    </iframe>
+  </div>
+
+  <style>
+    .app-proxy-cart-section {
+      margin-top: 24px;
+    }
+
+    .app-proxy-cart-section .bundle-cart-iframe {
+      width: 100%;
+      border: none;
+      display: block;
+      overflow: hidden;
+    }
+  </style>
+
+  <script>
+    (function() {
+      var container = document.querySelector('[data-bundle-cart-instance="{{ cart_iframe_uid }}"]');
+      if (!container) return;
+      var iframe = container.querySelector('.bundle-cart-iframe');
+      if (!iframe) return;
+
+      function isEmbedEnabled() {
+        return window.__CURATO_APP_EMBED_ENABLED === true ||
+          document.documentElement.getAttribute("data-curato-embed-enabled") === "true";
       }
-    });
+
+      function applyEmbedVisibility() {
+        if (!isEmbedEnabled()) {
+          container.style.display = "none";
+          return false;
+        }
+
+        container.style.display = "block";
+        return true;
+      }
+
+      applyEmbedVisibility();
+      document.addEventListener("curato:embed:enabled", applyEmbedVisibility);
+
+      window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'bundle-placement-check') {
+          var hasCartPlacement = event.data.hasCartPlacement;
+          if (!hasCartPlacement) {
+            container.style.display = 'none';
+          } else {
+            applyEmbedVisibility();
+          }
+        }
+
+        if (event.data && event.data.type === 'iframe-height') {
+          iframe.style.height = event.data.height + 'px';
+        }
+      });
+
+      iframe.addEventListener('load', function() {
+        try {
+          var innerHeight = iframe.contentWindow.document.body.scrollHeight;
+          iframe.style.height = innerHeight + 'px';
+        } catch (e) {
+          iframe.style.height = '850px';
+        }
+      });
+    })();
   </script>
+
+{% else %}
+
+  {% if request.design_mode %}
+    <div {{ block.shopify_attributes }} style="padding:1rem; background:#f5f5f5; border:1px dashed #ccc;">
+      <p style="margin:0; font-size:12px; color:#666;">
+        {% if static_bundle_id == blank %}
+          Bundle – Cart: add “Static bundle ID” in block settings for the correct bundle. Add items to the cart to preview the iframe.
+        {% else %}
+          Bundle – Cart: add items to the cart to preview this block, or open the cart template.
+        {% endif %}
+      </p>
+    </div>
+  {% endif %}
+
+{% endif %}
+
 {% schema %}
 {
-    "name": "Proxy Block",
-    "target": "section",
-    "settings": [
-      {
-        "type": "text",
-        "id": "path",
-        "label": "API Path",
-        "default": "products"
-      }
-    ]
-  }
+  "name": "Bundle – Cart",
+  "target": "section",
+  "enabled_on": {
+    "templates": ["cart"]
+  },
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "enable_block",
+      "label": "Enable block",
+      "default": true
+    }
+  ]
+}
 {% endschema %}

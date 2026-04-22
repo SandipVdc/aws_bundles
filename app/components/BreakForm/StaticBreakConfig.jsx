@@ -19,7 +19,8 @@ export function StaticBreakConfig({
   products,
   setProducts,
   onProductSearch,
-  allProducts
+  allProducts,
+  errors = {}
 }) {
   const discountTypeOptions = [
     { label: 'Percentage', value: 'percent' },
@@ -133,10 +134,17 @@ export function StaticBreakConfig({
   return (
     <Card>
       <BlockStack gap="400">
-        <InlineStack align="space-between">
-          <Text variant="headingMd" as="h3">
-            Break Products
-          </Text>
+        <InlineStack align="space-between" blockAlign="start">
+          <BlockStack gap="100">
+            <Text variant="headingMd" as="h3">
+              Break Products
+            </Text>
+            {errors.products && (
+              <Text variant="bodySm" tone="critical" as="p">
+                {errors.products}
+              </Text>
+            )}
+          </BlockStack>
           {/* <Button 
             onClick={addProduct}
             icon={PlusIcon}
@@ -167,15 +175,15 @@ export function StaticBreakConfig({
                 <BlockStack gap="300">
                   <InlineStack align="space-between">
                     <Text variant="bodyMd" fontWeight="medium">
-                      Product {index + 1}
+                      Product 
                     </Text>
-                    <Button 
+                    {/* <Button 
                       onClick={() => addQty(index)}
                       icon={PlusIcon}
                       variant="primary"
                     >
                       Add Qty
-                    </Button>
+                    </Button>  */}
                     {products.length > 1 && (
                       <Button
                         onClick={() => removeProduct(index)}
@@ -210,6 +218,7 @@ export function StaticBreakConfig({
                           }}
                           placeholder="Search for a product..."
                           autoComplete="off"
+                          error={errors[`product_${index}_quantities`] || Object.entries(errors).find(([k]) => k.startsWith(`product_${index}_`))?.[1]}
                         />
                       }
                     />
@@ -225,7 +234,7 @@ export function StaticBreakConfig({
                           <BlockStack gap="300">
                             <InlineStack align="space-between">
                               <Text variant="bodyMd" fontWeight="medium">
-                                Quantity {qtyIndex + 1}
+                                Quantity
                               </Text>
                               {quantities.length > 1 && (
                                 <Button

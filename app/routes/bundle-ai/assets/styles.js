@@ -7,7 +7,7 @@ export const COLLECTION_STYLES = `
         
         body {
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-          background-color: #f5f5f5;
+          background-color:none !important;
           color: #333;
           line-height: 1.6;
         }
@@ -121,8 +121,7 @@ export const COLLECTION_STYLES = `
         }
         
         .free-shipping-banner, .free-gift-banner {
-          padding: 8px 12px;
-          border-radius: 4px;
+          padding: 0px 12px;
           font-size: 0.875rem;
           font-weight: 500;
           margin-bottom: 15px;
@@ -147,13 +146,6 @@ export const COLLECTION_STYLES = `
           display: flex;
           justify-content: center;
           align-items: center;
-          width: 48px;
-          height: 48px;
-          margin: 0 auto 10px;
-          background: #f6f8fa;
-          border-radius: 50%;
-          border: 1px solid #d1d5da;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.06);
         }
         
         .quantity-offer {
